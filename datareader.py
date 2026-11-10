@@ -8,7 +8,7 @@ from array import array
 
 import numpy as np
 from corpus import discover_files, encoded_chunks, text_chunks, filter_excluded_files
-import sys
+import tempfile
 import json
 import random
 import re
@@ -127,17 +127,9 @@ class TokenizedDataReader:
 
         if verbose:
             print(f"Checking token cache identity for {len(self.files):,} files...", flush=True)
-        file_metadata = []
-        last_report = time.monotonic()
-        for index, path in enumerate(self.files, 1):
-            stat = path.stat()
-            file_metadata.append((str(path.resolve()), stat.st_size, stat.st_mtime_ns))
-            if verbose and time.monotonic() - last_report >= 2:
-                print(f"Cache identity: {index:,} / {len(self.files):,} files checked", flush=True)
-                last_report = time.monotonic()
         manifest = {
             "version": 3,
-            "files": file_metadata,
+            "files": [],
             "vocab": bpe.vocab,
             "merges": list(bpe.merges.items()),
             "lower_case": lower_case,
@@ -147,7 +139,20 @@ class TokenizedDataReader:
         }
         if bpe.unknown_token is not None:
             manifest["unknown_token"] = bpe.unknown_token
-        self._fingerprint = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+        # Stream the same sorted JSON representation used by existing cache fingerprints.
+        before, after = json.dumps(manifest, sort_keys=True).split('"files": []', 1)
+        digest = hashlib.sha256((before + '"files": [').encode())
+        last_report = time.monotonic()
+        for index, path in enumerate(self.files):
+            stat = path.stat()
+            if index:
+                digest.update(b", ")
+            digest.update(json.dumps([str(path.resolve()), stat.st_size, stat.st_mtime_ns]).encode())
+            if verbose and time.monotonic() - last_report >= 2:
+                print(f"Cache identity: {index + 1:,} / {len(self.files):,} files checked", flush=True)
+                last_report = time.monotonic()
+        digest.update(("]" + after).encode())
+        self._fingerprint = digest.hexdigest()
         self._meta_path = Path(str(self._cache_path) + ".json")
         self._tokens = array("I")
         valid_cache = False
@@ -159,12 +164,12 @@ class TokenizedDataReader:
                                and self._cache_path.stat().st_size % 4 == 0)
             except (ValueError, OSError):
                 pass
-        if valid_cache:
+        if self.cache:
+            if not valid_cache:
+                self._build_cache()
             self._load_cache()
         else:
             self._tokenize_folder()
-            if self.cache:
-                self._save_cache()
         self._n_windows = len(self._tokens) // (self.context_size + 1)
 
         if self.verbose:
@@ -174,57 +179,28 @@ class TokenizedDataReader:
             )
 
     # ---- cache I/O ------------------------------------------------
-    def _save_cache(self):
-        """Write token IDs to a compact binary file (4 bytes per token)."""
-        if self.verbose:
-            print(f"Saving token cache: {self._cache_path}...", flush=True)
-        with open(self._cache_path, "wb") as f:
-            if sys.byteorder != "little":
-                self._tokens.byteswap()
-            try:
-                last_report = time.monotonic()
-                with memoryview(self._tokens).cast("B") as data:
-                    block_size = 16 * 1024 * 1024
-                    for start in range(0, len(data), block_size):
-                        end = min(start + block_size, len(data))
-                        f.write(data[start:end])
-                        if self.verbose and time.monotonic() - last_report >= 2:
-                            print(f"Cache saving: {end / 1e9:.3f} / {len(data) / 1e9:.3f} GB", flush=True)
-                            last_report = time.monotonic()
-            finally:
-                if sys.byteorder != "little":
-                    self._tokens.byteswap()
-        self._meta_path.write_text(json.dumps({"fingerprint": self._fingerprint,
-                                               "bytes": self._cache_path.stat().st_size}))
-        if self.verbose:
-            print(
-                f"  cache saved → {self._cache_path}  "
-                f"({len(self._tokens):,} tokens, "
-                f"{self._cache_path.stat().st_size / 1024 / 1024:.1f} MB)"
-            )
+    def _build_cache(self):
+        with tempfile.NamedTemporaryFile(dir=self._cache_path.parent, delete=False) as output:
+            temp_path = Path(output.name)
+        try:
+            with temp_path.open("wb") as output:
+                self._tokenize_folder(output)
+            self._meta_path.unlink(missing_ok=True)
+            temp_path.replace(self._cache_path)
+            self._meta_path.write_text(json.dumps({"fingerprint": self._fingerprint,
+                                                   "bytes": self._cache_path.stat().st_size}))
+        finally:
+            temp_path.unlink(missing_ok=True)
 
     def _load_cache(self):
-        """Read token IDs from a previously saved binary cache."""
-        n_tokens = self._cache_path.stat().st_size // 4
+        size = self._cache_path.stat().st_size
+        if size:
+            self._tokens = np.memmap(self._cache_path, dtype="<u4", mode="r")
         if self.verbose:
-            print(f"Loading token cache: {self._cache_path} ({n_tokens * 4 / 1e9:.3f} GB)...", flush=True)
-        last_report = time.monotonic()
-        with open(self._cache_path, "rb") as f:
-            while len(self._tokens) < n_tokens:
-                self._tokens.fromfile(f, min(4 * 1024 * 1024, n_tokens - len(self._tokens)))
-                if self.verbose and time.monotonic() - last_report >= 2:
-                    print(f"Cache loading: {len(self._tokens) * 4 / 1e9:.3f} / {n_tokens * 4 / 1e9:.3f} GB", flush=True)
-                    last_report = time.monotonic()
-        if sys.byteorder != "little":
-            self._tokens.byteswap()
-        if self.verbose:
-            print(
-                f"  cache loaded ← {self._cache_path}  "
-                f"({n_tokens:,} tokens)"
-            )
+            print(f"Memory-mapped token cache: {self._cache_path} ({size / 1e9:.3f} GB)", flush=True)
 
-    # ---- internal -------------------------------------------------
-    def _tokenize_folder(self):
+    def _tokenize_folder(self, output=None):
+        token_count = 0
         files = self.files
         started = last_report = time.monotonic()
         if self.verbose:
@@ -233,19 +209,23 @@ class TokenizedDataReader:
             if self.verbose:
                 print(f"  [{file_index}/{len(files)}] {fp}", flush=True)
             for ids in encoded_chunks(fp, self.bpe, self.lower_case):
-                self._tokens.extend(ids)
+                if output is None:
+                    self._tokens.extend(ids)
+                else:
+                    output.write(np.asarray(ids, dtype="<u4").tobytes())
+                token_count += len(ids)
                 now = time.monotonic()
                 if self.verbose and now - last_report >= 2:
                     elapsed = now - started
-                    print(f"    {len(self._tokens):,} tokens, "
-                          f"{len(self._tokens) / max(elapsed, 0.001):,.0f} tokens/s, "
+                    print(f"    {token_count:,} tokens, "
+                          f"{token_count / max(elapsed, 0.001):,.0f} tokens/s, "
                           f"{elapsed:.0f}s elapsed", flush=True)
                     last_report = now
 
         if self.verbose:
             print(
                 f"  done – {len(files)} files, "
-                f"{len(self._tokens):,} tokens total"
+                f"{token_count:,} tokens total"
             )
 
     # ---- public API -----------------------------------------------
@@ -272,7 +252,7 @@ class TokenizedDataReader:
     def window_batches(self, batch_size):
         """Gather complete cached windows in epoch order, including the final partial batch."""
         width = self.context_size + 1
-        windows = np.frombuffer(self._tokens, dtype=np.uintc, count=self._n_windows * width).reshape(-1, width)
+        windows = np.asarray(self._tokens)[:self._n_windows * width].reshape(-1, width)
         indices = self._window_indices()
         for start in range(0, len(indices), batch_size):
             yield windows[indices[start:start + batch_size]]

@@ -1,7 +1,6 @@
 import json
 import io
 import itertools
-from array import array
 from contextlib import redirect_stdout
 import random
 import tempfile
@@ -64,24 +63,27 @@ class CorpusTests(unittest.TestCase):
             self.assertNotEqual(first._fingerprint, second._fingerprint)
             self.assertLess(len(second._tokens), len(first._tokens))
 
-    def test_large_cache_roundtrip_reports_read_and_write_progress(self):
+    def test_disk_backed_cache_reuses_windows_and_survives_rebuild(self):
+        import numpy as np
         with tempfile.TemporaryDirectory() as directory:
-            reader = TokenizedDataReader.__new__(TokenizedDataReader)
-            reader.verbose = True
-            reader._cache_path = Path(directory) / "tokens.bin"
-            reader._meta_path = Path(directory) / "tokens.bin.json"
-            reader._fingerprint = "test-fingerprint"
-            expected = array("I", [1, 256, 65536]) * (1_400_000)
-            reader._tokens = expected
-            with patch("datareader.time.monotonic", side_effect=itertools.count(step=3).__next__), \
-                    redirect_stdout(io.StringIO()) as output:
-                reader._save_cache()
-                reader._tokens = array("I")
-                reader._load_cache()
-            self.assertEqual(reader._tokens, expected)
-            self.assertEqual(reader._cache_path.stat().st_size, len(expected) * 4)
-            self.assertIn("Cache saving:", output.getvalue())
-            self.assertIn("Cache loading:", output.getvalue())
+            root = Path(directory)
+            source = root / "example.txt"
+            source.write_text("alpha beta " * 20)
+            bpe = BPE(vocab_size=40)
+            bpe.add_corpus("alpha beta")
+            bpe.train()
+            def reader(cache):
+                return TokenizedDataReader(root, bpe, 3, shuffle=False, cache=cache,
+                                           cache_path=root / "tokens.bin")
+            expected = list(reader(False))
+            original = reader(True)
+            self.assertIsInstance(original._tokens, np.memmap)
+            with patch("datareader.encoded_chunks", side_effect=AssertionError("cache miss")):
+                reopened = reader(True)
+                self.assertEqual([w.tolist() for batch in reopened.window_batches(3) for w in batch], expected)
+            source.write_text("beta " * 8)
+            self.assertNotEqual(list(reader(True)), expected)
+            self.assertEqual(list(original), expected)
 
     def test_initialization_discovers_files_without_reading_corpus_contents(self):
         from main import getData
@@ -256,7 +258,7 @@ class CorpusTests(unittest.TestCase):
                 first = read()
                 cached = read()
             self.assertIn("windows of size 3", output.getvalue())
-            self.assertIn("cache loaded", output.getvalue())
+            self.assertIn("Memory-mapped token cache", output.getvalue())
             self.assertEqual(list(first), list(cached))
             self.assertEqual(list(first), list(read()))
             self.assertEqual(first[-1], list(first)[-1])
