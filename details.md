@@ -156,7 +156,7 @@ bash datasets/wiki-mix/train.sh \
 
 For a custom corpus, invoke `python main.py` with `--rawdata`, `--data-config`, and your chosen training options directly. A new tokenizer first counts chunks and learns merges. The reader then packs tokens into windows of `context_length + 1` and uses shifted inputs and targets. Each epoch shuffles all complete training windows and visits each once. At batch 16 and context 512, a full optimizer update has 8,192 target tokens.
 
-The reader caches four-byte token IDs on disk and holds the tokens and shuffle indices in RAM during training. Training and validation have separate caches when a split is enabled. Changes to file selection, paths, sizes, modification times, or tokenizer settings trigger a rebuild. Verbose startup reports scanning, tokenizer preparation, and cache progress.
+The reader streams four-byte token IDs to disk and opens the cache as a read-only memory map. The OS can reclaim cached pages under memory pressure. Shuffle indices and gathered batches use RAM. Training and validation have separate caches when a split is enabled. Changes to file selection, paths, sizes, modification times, or tokenizer settings trigger a rebuild. Verbose startup reports scanning, tokenizer preparation, and cache progress.
 
 ### Count tokens from a previous run
 

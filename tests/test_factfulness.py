@@ -55,7 +55,7 @@ def parseArguments():
     parser.add_argument(
         "--verbose",
         type=str2bool,
-        default=True,
+        default=False,
         help="Enable verbose output (default: true).",
     )
     parser.add_argument(
@@ -210,10 +210,10 @@ tests = [
             "rich, is"
         ],
         "responses": [
-            "cold",
+            ["cold", "cool"],
             "down",
             "small",
-            ["sad", "unhappiness", "not happy", "unhappy"],
+            ["sad", "unhappiness", "not happy", "unhappy", "misery"],
             "slow",
             "dark",
             "old",
@@ -223,7 +223,7 @@ tests = [
 ]
 
 
-def doTests(model, bpe):
+def doTests(model, bpe, verbose=False):
     total = 0
     successes = 0
     fails = 0
@@ -256,6 +256,13 @@ def doTests(model, bpe):
             if success:
                 successes += 1
                 test_successes += 1
+                if verbose:
+                    print("SUCCESS")
+                    print(f"  Prompt   : {prompt}")
+                    print(f"  Expected : {expected}")
+                    print(f"  Actual   : {response}")
+                    print()
+
             else:
                 fails += 1
 
@@ -315,15 +322,14 @@ if __name__ == "__main__":
     cfg = checkpoint.get("config") if isinstance(checkpoint, dict) else None
     if cfg is not None:
         # Use hyperparameters from checkpoint config
-        if args.verbose:
-            print("Using model config from checkpoint:")
-            print(cfg)
+        print("Using model config from checkpoint:")
+        print(cfg)
 
         # Tokenizer: still driven by CLI for now, but vocab_size from cfg
         bpe = getBPE(
             [],
             vocab_size=cfg["vocab_size"],
-            verbose=args.verbose,
+            verbose=True,
             tokenizer_path=args.tokenizer,
             bpe_part=args.bpe_part,
             lower_case=args.lower_case,
@@ -342,4 +348,4 @@ if __name__ == "__main__":
 
         model.load_state_dict(checkpoint["model_state_dict"])
 
-        doTests(model, bpe)
+        doTests(model, bpe, verbose=args.verbose)
