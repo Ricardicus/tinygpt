@@ -326,9 +326,36 @@ class CorpusTests(unittest.TestCase):
                 reader = TokenizedDataReader(root, restored, 2, lower_case=False, cache=True)
                 self.assertEqual(restored.decode(reader._tokens), text)
 
+    def test_document_boundaries_in_packed_cache(self):
+        from bpe import EOD_TOKEN, getBPE
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = "hello " * 12000
+            second = "world " + EOD_TOKEN
+            (root / "1.txt").write_text(first)
+            (root / "2.txt").write_text("")
+            (root / "3.txt").write_text(second)
+            tokenizer = root / "bpe.json"
+            bpe = getBPE([first, second], vocab_size=128, tokenizer_path=tokenizer,
+                         bpe_part=1, verbose=False)
+            self.assertEqual(bpe.eod_id, 127)
+            self.assertNotIn(bpe.eod_id, bpe.encode(second))
+            expected = bpe.encode(first) + [127] + bpe.encode(second) + [127]
+            restored = BPE()
+            restored.load(tokenizer)
+            for tok in (bpe, restored):
+                reader = TokenizedDataReader(root, tok, 8, cache=True, cache_path=root / "cache.bin")
+                self.assertEqual(reader._tokens.tolist(), expected)
+            self.assertEqual(restored.decode([127]), EOD_TOKEN)
+
     def test_legacy_tokenizer_keeps_old_encoding(self):
         bpe = BPE()
-        bpe.load(str(Path(__file__).resolve().parents[1] / 'tokenizer.json'))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy.json"
+            symbols = list("helowrd") + ["</w>"]
+            path.write_text(json.dumps({"vocab": {s: i for i, s in enumerate(symbols)}}))
+            bpe.load(path)
+        self.assertIsNone(bpe.eod_id)
         self.assertFalse(bpe.preserve_whitespace)
         self.assertEqual(bpe.encode('hello world'), bpe.encode('  hello\n\tworld  '))
 

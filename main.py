@@ -4,7 +4,7 @@ import torch.optim as optim
 import argparse
 import csv
 import os
-from itertools import islice
+from itertools import accumulate, islice
 import time
 import tempfile
 import math
@@ -18,6 +18,8 @@ from bpe import BPE, getBPE
 from corpus import load_config, split_validation_files, text_chunks
 from tinygpt import TinyGPT, MOE_DEFAULTS, generate_token_ids
 from lr_schedule import resolve_schedule
+import grpo
+from curriculum import load_curriculum, plan_curriculum, curriculum_batches
 
 
 # ---------------------------------------------------------
@@ -189,8 +191,7 @@ def evaluate(model, datareader, batch_size, max_batches, device, seed=42, dtype=
 def save_checkpoint(path, model, optimizer, epoch, loss, global_step, step=0, lr_schedule=None, response_end_marker=None):
     """Atomically replace the latest checkpoint; epoch counts completed epochs.
 
-    A mid-epoch checkpoint resumes weights/optimizer and restarts that epoch
-    with a new shuffle. It does not promise an exact data-position resume.
+    Curriculum runs also reconstruct the saved position in the epoch.
     """
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
@@ -212,6 +213,10 @@ def save_checkpoint(path, model, optimizer, epoch, loss, global_step, step=0, lr
             **{name: getattr(model, name) for name in MOE_DEFAULTS},
         },
     }
+    if getattr(model, "eod_id", None) is not None:
+        checkpoint["eod_id"] = model.eod_id
+    if getattr(model, "curriculum", None) is not None:
+        checkpoint["curriculum"] = model.curriculum
     if response_end_marker is not None:
         checkpoint['response_end_marker'] = response_end_marker
     descriptor, temporary = tempfile.mkstemp(prefix="checkpoint-", suffix=".tmp", dir=directory)
@@ -242,7 +247,7 @@ def minify_checkpoint(args, parser):
     if 'model_state_dict' in checkpoint:
         if not isinstance(checkpoint['model_state_dict'], dict):
             parser.error('Invalid model_state_dict in checkpoint')
-        keys = ('model_state_dict', 'config', 'response_end_marker', 'epoch', 'step', 'global_step', 'loss')
+        keys = ('model_state_dict', 'config', 'eod_id', 'response_end_marker', 'epoch', 'step', 'global_step', 'loss')
         result = {key: checkpoint[key] for key in keys if key in checkpoint}
     elif checkpoint and all(isinstance(value, torch.Tensor) for value in checkpoint.values()):
         result = checkpoint
@@ -366,7 +371,13 @@ def generate(model, bpe, prompt, max_new_tokens=50, device="cpu", temperature=1.
     # Encode prompt → token IDs
     ids = bpe.encode(prompt)
     generated_ids = []
+    sampled = 0
     for token in generate_token_ids(model, ids, max_new_tokens, device, temperature, top_k, use_kv_cache=use_kv_cache):
+        sampled += 1
+        if token == getattr(bpe, "eod_id", None):
+            if show_end_marker:
+                generated_ids.append(token)
+            break
         generated_ids.append(token)
         if response_end_marker and response_end_marker in bpe.decode(generated_ids):
             break
@@ -379,7 +390,7 @@ def generate(model, bpe, prompt, max_new_tokens=50, device="cpu", temperature=1.
         text = prefix + response
     else:
         text = bpe.decode(ids + generated_ids)
-    return (text, len(generated_ids)) if return_token_count else text
+    return (text, sampled) if return_token_count else text
 
 
 # ---------------------------------------------------------
@@ -499,6 +510,8 @@ def parse_args(argv=None):
         default="models/model.pt",
         help="Where to store the model data.",
     )
+    parser.add_argument("--curriculum", type=Path,
+                        help="JSON stages adding corpus paths at steps or percentages of epoch one.")
     parser.add_argument("--data-config", default=None,
                         help="JSON suffix/excluded-directory config (default: training_data.json beside main.py).")
     parser.add_argument("--bpe-max-words", type=int, default=100_000,
@@ -576,7 +589,7 @@ def parse_args(argv=None):
     parser.add_argument("--seed", type=int, default=None,
                         help="Random seed for repeatable inference.")
 
-    commands = parser.add_subparsers(title="commands", metavar="{finetune,minify}")
+    commands = parser.add_subparsers(title="commands", metavar="{finetune,rlvr,minify}")
     finetune_parser = commands.add_parser(
         "finetune", help="Fine-tune a pretrained model on instruction/response examples.",
         description="Supervised fine-tuning on formatted instruction/response files.",
@@ -601,6 +614,8 @@ def parse_args(argv=None):
     finetune_parser.add_argument('--seed', type=int, default=42, help='Seed for splitting and shuffling files (default: %(default)s)')
     add_compile_arguments(finetune_parser)
     finetune_parser.set_defaults(command_handler=finetune, command_parser=finetune_parser)
+
+    grpo.add_parser(commands, default_device(), train_rlvr)
 
     minify_parser = commands.add_parser("minify", help="Export a checkpoint without optimizer state.")
     minify_parser.add_argument('--model', type=Path, required=True, help='Existing checkpoint')
@@ -738,6 +753,8 @@ def finetune(args, parser):
         parser.error('--compile-qk-norm requires a QK-normalized base checkpoint')
     tok = BPE()
     tok.load(str(args.tokenizer))
+    if checkpoint.get("eod_id") != tok.eod_id:
+        parser.error("End-of-document token mismatch. Use the original checkpoint tokenizer.")
     if not tok.preserve_whitespace:
         parser.error('Fine-tuning requires a whitespace-preserving tokenizer')
     if not args.response_end_marker or tok.decode(tok.encode(args.response_end_marker)) != args.response_end_marker:
@@ -747,6 +764,7 @@ def finetune(args, parser):
     model = TinyGPT(qk_norm=cfg.get('qk_norm', False),
                     **{name: cfg.get(name, value) for name, value in MOE_DEFAULTS.items()},
                     **{name: cfg[name] for name in ('vocab_size', 'context_length', 'd_model', 'n_heads', 'num_layers')}).to(args.device)
+    model.eod_id = tok.eod_id
     model.load_state_dict(checkpoint['model_state_dict'])
     num_params = sum(parameter.numel() for parameter in model.parameters() if parameter.requires_grad)
     print(
@@ -854,6 +872,13 @@ def finetune(args, parser):
         print(f'Saved {args.output}', flush=True)
 
 
+def train_rlvr(args, parser):
+    try:
+        grpo.train(args, save_checkpoint, prepare_progress_log)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+
+
 def main(argv=None):
     args = parse_args(argv)
     if hasattr(args, "command_handler"):
@@ -884,6 +909,8 @@ def main(argv=None):
                 lower_case=args.lower_case,
             )
 
+            if checkpoint.get("eod_id") != getattr(bpe, "eod_id", None):
+                raise ValueError("End-of-document token mismatch. Use the original checkpoint tokenizer.")
             # Build model from saved config
             model = TinyGPT(
                 vocab_size=cfg["vocab_size"],
@@ -1074,6 +1101,17 @@ def main(argv=None):
         print(f"File split: {len(training_files):,} training, {len(validation_files):,} validation (seed {args.validation_seed}).", flush=True)
         if ckpt_state is not None:
             print("Validation on a resumed model may include files seen before this split was enabled.", flush=True)
+    saved_curriculum = checkpoint.get("curriculum") if ckpt_state is not None else None
+    if ckpt_state is not None and bool(saved_curriculum) != bool(args.curriculum):
+        raise ValueError("Resume with the original --curriculum setting or use a fresh model path")
+    if args.curriculum:
+        stages, groups = load_curriculum(args.curriculum, args.rawdata, raw_datareader.files)
+        if saved_curriculum and (saved_curriculum["stages"] != stages
+                                 or saved_curriculum["batch_size"] != args.batch_size):
+            raise ValueError("Resume requires the original curriculum and batch size")
+        reader_options["files"] = [file for group in groups for file in group]
+        reader_options["stage_file_ends"] = list(accumulate(map(len, groups)))
+        del groups
     bpe = getBPE(
         raw_datareader,
         vocab_size=args.vocab_size,
@@ -1089,6 +1127,14 @@ def main(argv=None):
     )
     args.vocab_size = bpe.vocab_size
 
+    eod_id = getattr(bpe, "eod_id", None)
+    if ckpt_state is not None and checkpoint.get("eod_id") != eod_id:
+        raise ValueError("End-of-document token mismatch. Use the original checkpoint tokenizer.")
+    if eod_id is None:
+        print("Document boundaries disabled (legacy tokenizer).", flush=True)
+    else:
+        print(f"End-of-document token ID: {eod_id} (one per nonempty file)", flush=True)
+
     # Build the tokenized datareader (reads folder, tokenizes, yields windows)
     datareader = TokenizedDataReader(
         folder=args.rawdata,
@@ -1101,6 +1147,18 @@ def main(argv=None):
         corpus_config=corpus_config,
         **reader_options,
     )
+
+    curriculum = None
+    resume_step = 0
+    if args.curriculum:
+        curriculum = {"stages": stages, "batch_size": args.batch_size,
+                      "fingerprint": datareader._fingerprint}
+        if saved_curriculum and saved_curriculum != curriculum:
+            raise ValueError("Curriculum training corpus or tokenizer changed since checkpoint")
+        plan = plan_curriculum(stages, datareader.stage_token_ends,
+                               args.context_length + 1, args.batch_size)
+        if saved_curriculum:
+            resume_step = checkpoint.get("step", 0)
 
     validation_reader = None
     if validation_files is not None:
@@ -1134,6 +1192,8 @@ def main(argv=None):
         qk_norm=args.qk_norm,
         **{name: getattr(args, name) for name in MOE_DEFAULTS},
     ).to(args.device)
+    model.eod_id = eod_id
+    model.curriculum = curriculum
     print(f"QK normalization: {model.qk_norm}", flush=True)
     print(f"MoE: {model.moe}; experts={model.num_experts}, top-k={model.moe_top_k}, auxiliary weight={model.moe_aux_loss_weight}", flush=True)
     fused_adamw = args.fused_adamw and torch.device(args.device).type == "cuda"
@@ -1152,7 +1212,9 @@ def main(argv=None):
                 lr_source = "--lr overrides checkpoint"
         print("✅ Loaded model and optimizer state from checkpoint.")
         global_step = checkpoint.get("global_step", 0)
-        if checkpoint.get("step", 0):
+        if resume_step:
+            print(f"Resuming curriculum after {resume_step:,} updates in the saved epoch.")
+        elif checkpoint.get("step", 0):
             print("Resuming a mid-epoch checkpoint: restarting the saved epoch with a new data shuffle.")
 
     # Apply explicit overrides after restoration, preserving omitted betas and moments.
@@ -1167,7 +1229,7 @@ def main(argv=None):
     saved_schedule = checkpoint.get("lr_schedule") if ckpt_state is not None else None
     steps_per_epoch = (len(datareader) + args.batch_size - 1) // args.batch_size
     lr_schedule = resolve_schedule(args, saved_schedule, optimizer.param_groups[0]["lr"],
-                                   global_step, steps_per_epoch * max(0, args.epochs - start_epoch))
+                                   global_step, max(0, steps_per_epoch * (args.epochs - start_epoch) - resume_step))
     if lr_schedule is not None:
         print(f"Learning rate schedule: linear warmup {lr_schedule.warmup_steps:,} updates, "
               f"cosine to update {lr_schedule.decay_steps:,}, peak {lr_schedule.peak_lr:g}, "
@@ -1216,16 +1278,19 @@ def main(argv=None):
     compile_training_pending = compile_enabled or args.compile_loss
     for epoch in range(start_epoch, args.epochs):
         print(f"\nEpoch {epoch+1}/{args.epochs}")
-        total_loss, step = 0.0, 0
-        mean_loss = 0.0
+        step = resume_step if epoch == start_epoch else 0
+        total_loss = mean_loss * step if step else 0.0
         last_progress_row = None
         last_progress_position = None
         timing_steps = timing_tokens = 0
         timing_seconds = 0.0
 
-        for windows in stream_batches(
-            datareader, bpe, args.context_length, args.batch_size
-        ):
+        if curriculum:
+            arrays = curriculum_batches(datareader, plan, args.batch_size, epoch, step)
+            batches = (torch.as_tensor(batch, dtype=torch.long) for batch in arrays)
+        else:
+            batches = stream_batches(datareader, bpe, args.context_length, args.batch_size)
+        for windows in batches:
             if lr_schedule is not None:
                 for group in optimizer.param_groups:
                     group["lr"] = lr_schedule.rate(global_step)

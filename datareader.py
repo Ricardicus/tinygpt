@@ -96,6 +96,7 @@ class TokenizedDataReader:
         cache_path: Optional[str | Path] = None,
         corpus_config=None,
         files=None,
+        stage_file_ends=(),
     ):
         self.folder = Path(folder)
         if not self.folder.is_dir():
@@ -137,6 +138,14 @@ class TokenizedDataReader:
             "preserve_whitespace": bpe.preserve_whitespace,
             "end_of_word": bpe.end_of_word_mark,
         }
+        self.stage_file_ends = set(stage_file_ends)
+        self.stage_token_ends = []
+        if stage_file_ends:
+            if stage_file_ends[-1] != len(self.files):
+                raise ValueError("Curriculum must cover all training files")
+            manifest["stage_file_ends"] = stage_file_ends
+        if bpe.eod_id is not None:
+            manifest["eod_id"] = bpe.eod_id
         if bpe.unknown_token is not None:
             manifest["unknown_token"] = bpe.unknown_token
         # Stream the same sorted JSON representation used by existing cache fingerprints.
@@ -162,6 +171,13 @@ class TokenizedDataReader:
                 valid_cache = (meta.get("fingerprint") == self._fingerprint
                                and meta.get("bytes") == self._cache_path.stat().st_size
                                and self._cache_path.stat().st_size % 4 == 0)
+                if valid_cache and stage_file_ends:
+                    ends = meta.get("stage_token_ends")
+                    valid_cache = (isinstance(ends, list) and len(ends) == len(stage_file_ends)
+                                   and all(type(n) is int and n >= 0 for n in ends)
+                                   and ends == sorted(ends) and ends[-1] * 4 == meta["bytes"])
+                    if valid_cache:
+                        self.stage_token_ends = ends
             except (ValueError, OSError):
                 pass
         if self.cache:
@@ -188,6 +204,7 @@ class TokenizedDataReader:
             self._meta_path.unlink(missing_ok=True)
             temp_path.replace(self._cache_path)
             self._meta_path.write_text(json.dumps({"fingerprint": self._fingerprint,
+                                                   "stage_token_ends": self.stage_token_ends,
                                                    "bytes": self._cache_path.stat().st_size}))
         finally:
             temp_path.unlink(missing_ok=True)
@@ -221,6 +238,8 @@ class TokenizedDataReader:
                           f"{token_count / max(elapsed, 0.001):,.0f} tokens/s, "
                           f"{elapsed:.0f}s elapsed", flush=True)
                     last_report = now
+            if file_index in self.stage_file_ends:
+                self.stage_token_ends.append(token_count)
 
         if self.verbose:
             print(
@@ -249,10 +268,13 @@ class TokenizedDataReader:
             random.shuffle(indices)
         return indices
 
+    def windows(self):
+        width = self.context_size + 1
+        return np.asarray(self._tokens)[:self._n_windows * width].reshape(-1, width)
+
     def window_batches(self, batch_size):
         """Gather complete cached windows in epoch order, including the final partial batch."""
-        width = self.context_size + 1
-        windows = np.asarray(self._tokens)[:self._n_windows * width].reshape(-1, width)
+        windows = self.windows()
         indices = self._window_indices()
         for start in range(0, len(indices), batch_size):
             yield windows[indices[start:start + batch_size]]

@@ -150,8 +150,14 @@ def text_chunks(path, chunk_size=65536, max_word_chars=4096):
 
 def encoded_chunks(path, tokenizer, lower_case):
     """Yield a corpus file's token IDs one pretraining chunk at a time."""
+    has_tokens = False
     for text in text_chunks(path):
         try:
-            yield tokenizer.encode(text.lower() if lower_case else text)
+            ids = tokenizer.encode(text.lower() if lower_case else text)
+            if ids:
+                has_tokens = True
+                yield ids
         except ValueError as error:
             raise ValueError(f"Cannot tokenize {path}: {error}") from error
+    if has_tokens and tokenizer.eod_id is not None:
+        yield [tokenizer.eod_id]

@@ -274,7 +274,8 @@ class TinyGPT(nn.Module):
 
 
 @torch.no_grad()
-def generate_token_ids(model, prompt_ids, max_new_tokens, device, temperature, top_k, *, use_kv_cache=True):
+def generate_token_ids(model, prompt_ids, max_new_tokens, device, temperature, top_k, *, use_kv_cache=True,
+                       on_sample=None):
     """Yield token IDs, keeping the attention cache local to this generation."""
     limit = model.context_length
     window = torch.tensor([prompt_ids[-limit:]], dtype=torch.long, device=device)
@@ -298,6 +299,9 @@ def generate_token_ids(model, prompt_ids, max_new_tokens, device, temperature, t
                 cutoff = logits.topk(min(top_k, logits.size(-1))).values[:, -1:]
                 logits = logits.masked_fill(logits < cutoff, float("-inf"))
             token = torch.multinomial(logits.softmax(dim=-1), num_samples=1)
+        if on_sample is not None:
+            # Expose the actual sampling logits before advancing the KV cache.
+            on_sample(logits, token)
         yield token.item()
 
         if window.size(1) == limit:

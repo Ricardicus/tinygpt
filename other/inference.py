@@ -66,7 +66,8 @@ def main(argv=None):
     config = checkpoint["config"]
     tokenizer = BPE()
     tokenizer.load(str(tokenizer_path))
-    if (not tokenizer.vocab or tokenizer.vocab_size != config["vocab_size"]
+    if (checkpoint.get("eod_id") != tokenizer.eod_id
+            or not tokenizer.vocab or tokenizer.vocab_size != config["vocab_size"]
             or min(tokenizer.vocab.values()) < 0
             or max(tokenizer.vocab.values()) >= config["vocab_size"]):
         parser.error("Tokenizer vocabulary does not match the model; use the tokenizer used during training")

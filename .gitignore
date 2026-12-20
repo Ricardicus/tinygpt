@@ -6,6 +6,7 @@ a
 rawdata
 .DS_Store
 *.json
+!curriculum.example.json
 *.bin
 raw-data
 models

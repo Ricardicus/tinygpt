@@ -1,0 +1,5 @@
+[
+  {"at": "0%",  "add": ["fineweb-edu", "ballast-t2"]},
+  {"at": "30%", "add": ["wikipedia@en"]},
+  {"at": "60%", "add": ["gutenberg"]}
+]

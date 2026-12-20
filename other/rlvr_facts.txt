@@ -1,0 +1,283 @@
+# Fields are subject | answer | optional additional accepted answers.
+# https://www.nationsonline.org/oneworld/capitals_europe.htm
+# https://www.nationsonline.org/oneworld/capitals_asia.htm
+# https://www.nationsonline.org/oneworld/capitals_africa.htm
+# https://www.nationsonline.org/oneworld/capitals_america.htm
+# https://www.nationsonline.org/oneworld/capitals_australia.htm
+[geography]
+Albania|Tirana
+Andorra|Andorra la Vella
+Belarus|Minsk
+Bosnia and Herzegovina|Sarajevo
+Czechia|Prague
+Liechtenstein|Vaduz
+Malta|Valletta
+Moldova|Chisinau|Chișinău
+Montenegro|Podgorica
+North Macedonia|Skopje
+Russia|Moscow
+Ukraine|Kyiv|Kiev
+the United Kingdom|London
+Armenia|Yerevan
+Azerbaijan|Baku
+Bahrain|Manama
+Bangladesh|Dhaka
+Bhutan|Thimphu
+Brunei|Bandar Seri Begawan
+Cambodia|Phnom Penh
+China|Beijing|Peking
+Cyprus|Nicosia
+Georgia|Tbilisi
+India|New Delhi
+Iran|Tehran
+Iraq|Baghdad
+Japan|Tokyo
+Jordan|Amman
+Kyrgyzstan|Bishkek
+Laos|Vientiane
+Lebanon|Beirut
+the Maldives|Male|Malé
+Mongolia|Ulaanbaatar|Ulan Bator
+Myanmar|Naypyidaw|Nay Pyi Taw
+Nepal|Kathmandu
+North Korea|Pyongyang
+Oman|Muscat
+Pakistan|Islamabad
+the Philippines|Manila
+Qatar|Doha
+Saudi Arabia|Riyadh
+South Korea|Seoul
+Tajikistan|Dushanbe
+Thailand|Bangkok
+Turkey|Ankara
+Turkmenistan|Ashgabat
+the United Arab Emirates|Abu Dhabi
+Uzbekistan|Tashkent
+Vietnam|Hanoi
+Algeria|Algiers
+Angola|Luanda
+Botswana|Gaborone
+Burkina Faso|Ouagadougou
+Cameroon|Yaounde|Yaoundé
+Chad|N'Djamena|N’Djamena
+the Democratic Republic of the Congo|Kinshasa
+the Republic of the Congo|Brazzaville
+Egypt|Cairo
+Eritrea|Asmara
+Ethiopia|Addis Ababa
+Gabon|Libreville
+the Gambia|Banjul
+Ghana|Accra
+Guinea|Conakry
+Kenya|Nairobi
+Lesotho|Maseru
+Liberia|Monrovia
+Libya|Tripoli
+Madagascar|Antananarivo
+Malawi|Lilongwe
+Mali|Bamako
+Mauritania|Nouakchott
+Mauritius|Port Louis
+Morocco|Rabat
+Mozambique|Maputo
+Namibia|Windhoek
+Niger|Niamey
+Nigeria|Abuja
+Rwanda|Kigali
+Senegal|Dakar
+Sierra Leone|Freetown
+Somalia|Mogadishu
+South Sudan|Juba
+Tanzania|Dodoma
+Togo|Lome|Lomé
+Tunisia|Tunis
+Uganda|Kampala
+Zambia|Lusaka
+Zimbabwe|Harare
+Argentina|Buenos Aires
+the Bahamas|Nassau
+Barbados|Bridgetown
+Belize|Belmopan
+Brazil|Brasilia|Brasília
+Canada|Ottawa
+Chile|Santiago|Santiago de Chile
+Colombia|Bogota|Bogotá
+Costa Rica|San Jose|San José
+Cuba|Havana
+Dominica|Roseau
+the Dominican Republic|Santo Domingo
+Ecuador|Quito
+El Salvador|San Salvador
+Guatemala|Guatemala City
+Guyana|Georgetown
+Haiti|Port-au-Prince
+Honduras|Tegucigalpa
+Jamaica|Kingston
+Mexico|Mexico City
+Nicaragua|Managua
+Panama|Panama City
+Paraguay|Asuncion|Asunción
+Peru|Lima
+Suriname|Paramaribo
+Trinidad and Tobago|Port of Spain|Port-of-Spain
+the United States|Washington, D.C.|Washington DC|Washington, DC|Washington D.C.
+Uruguay|Montevideo
+Venezuela|Caracas
+Australia|Canberra
+Fiji|Suva
+New Zealand|Wellington
+Papua New Guinea|Port Moresby
+Samoa|Apia
+the Solomon Islands|Honiara
+Tonga|Nuku'alofa|Nuku’alofa
+Vanuatu|Port Vila
+
+# Chronology references
+# https://en.wikipedia.org/wiki/Timeline_of_the_Middle_Ages
+# https://en.wikipedia.org/wiki/Timeline_of_the_19th_century
+# https://en.wikipedia.org/wiki/Timeline_of_the_20th_century
+# https://www.nasa.gov/history/sputnik/
+[history]
+In what year was Charlemagne crowned emperor in Rome?|800
+In what year did the Battle of Hastings take place?|1066
+In what year did the First Crusade capture Jerusalem?|1099
+In what year did King John seal Magna Carta at Runnymede?|1215
+In what year did the Hundred Years' War begin?|1337
+In what year was Joan of Arc executed?|1431
+In what year did the Ottomans conquer Constantinople?|1453
+In what year did Columbus first reach the Caribbean?|1492
+In what year did Vasco da Gama reach India by sea from Europe?|1498
+In what year did Martin Luther write the Ninety-five Theses?|1517
+In what year did the Spanish Armada sail against England?|1588
+In what year did the Tokugawa shogunate begin?|1603
+In what year was Jamestown founded in Virginia?|1607
+In what year did the Thirty Years' War begin?|1618
+In what year was the Peace of Westphalia signed?|1648
+In what year was King Charles I of England executed?|1649
+In what year did the Great Fire of London occur?|1666
+In what year did the Glorious Revolution begin in England?|1688
+In what year did the Acts of Union create the Kingdom of Great Britain?|1707
+In what year did the Seven Years' War begin in Europe?|1756
+In what year was the US Declaration of Independence adopted?|1776
+In what year was the US Constitution signed in Philadelphia?|1787
+In what year was the Bastille stormed during the French Revolution?|1789
+In what year was Louis XVI executed?|1793
+In what year did the United States purchase Louisiana from France?|1803
+In what year was Napoleon crowned Emperor of the French?|1804
+In what year did Haiti declare independence from France?|1804
+In what year did the Battle of Trafalgar take place?|1805
+In what year did Napoleon invade Russia?|1812
+In what year did the Battle of Waterloo take place?|1815
+In what year did Brazil declare independence from Portugal?|1822
+In what year did Queen Victoria ascend the British throne?|1837
+In what year did the First Opium War begin?|1839
+In what year did the Crimean War begin?|1853
+In what year did the Indian Rebellion against the East India Company begin?|1857
+In what year did Darwin first publish On the Origin of Species?|1859
+In what year did the American Civil War begin?|1861
+In what year did the Emancipation Proclamation take effect?|1863
+In what year was Abraham Lincoln assassinated?|1865
+In what year did Canadian Confederation take place?|1867
+In what year did the Meiji Restoration begin in Japan?|1868
+In what year did the Suez Canal open to shipping?|1869
+In what year was the German Empire proclaimed at Versailles?|1871
+In what year was the Eiffel Tower completed?|1889
+In what year were the first modern Olympic Games held in Athens?|1896
+In what year did the Spanish-American War begin?|1898
+In what year did the Australian colonies federate?|1901
+In what year did the Wright brothers make their first powered flight at Kitty Hawk?|1903
+In what year did the Russo-Japanese War begin?|1904
+In what year did the Titanic sink?|1912
+In what year did World War I begin?|1914
+In what year did the October Revolution take place in Russia?|1917
+In what year was the armistice ending the fighting on the Western Front of World War I signed?|1918
+In what year was the Treaty of Versailles signed after World War I?|1919
+In what year was the Soviet Union founded?|1922
+In what year did the Wall Street crash that preceded the Great Depression take place?|1929
+In what year did the Spanish Civil War begin?|1936
+In what year did Germany invade Poland at the start of World War II?|1939
+In what year did Japan attack Pearl Harbor?|1941
+In what year did the D-Day landings in Normandy take place?|1944
+In what year did World War II end?|1945
+In what year was the United Nations founded?|1945
+In what year did India gain independence from British rule?|1947
+In what year was the Universal Declaration of Human Rights adopted?|1948
+In what year was NATO founded?|1949
+In what year was the People's Republic of China proclaimed?|1949
+In what year did the Korean War begin?|1950
+In what year was the Korean Armistice Agreement signed?|1953
+In what year did the Suez Crisis occur?|1956
+In what year did the Soviet Union launch Sputnik 1?|1957
+In what year did Ghana gain independence from Britain?|1957
+In what year did Yuri Gagarin become the first human in space?|1961
+In what year did construction of the Berlin Wall begin?|1961
+In what year did the Cuban Missile Crisis take place?|1962
+In what year was President John F. Kennedy assassinated?|1963
+In what year did the Six-Day War take place?|1967
+In what year did Apollo 11 land on the Moon?|1969
+In what year did Bangladesh declare independence from Pakistan?|1971
+In what year did Richard Nixon resign as US president?|1974
+In what year did Saigon fall at the end of the Vietnam War?|1975
+In what year did the Iranian Revolution overthrow the Shah?|1979
+In what year did the Falklands War take place?|1982
+In what year did the Chernobyl nuclear disaster occur?|1986
+In what year did the Berlin Wall fall?|1989
+In what year was Germany reunified after the Cold War division?|1990
+In what year was the Soviet Union dissolved?|1991
+In what year did the Maastricht Treaty enter into force?|1993
+In what year did Nelson Mandela become president of South Africa?|1994
+In what year did Hong Kong return to Chinese sovereignty from British rule?|1997
+
+# Author and work identifiers from the Project Gutenberg catalogue
+# https://www.gutenberg.org/browse/scores/top
+[literature]
+Pride and Prejudice|Jane Austen
+Frankenstein|Mary Shelley|Mary Wollstonecraft Shelley
+Dracula|Bram Stoker
+Moby-Dick|Herman Melville
+The Great Gatsby|F. Scott Fitzgerald|F Scott Fitzgerald|Francis Scott Fitzgerald
+A Tale of Two Cities|Charles Dickens
+Jane Eyre|Charlotte Bronte|Charlotte Brontë
+Wuthering Heights|Emily Bronte|Emily Brontë
+The Picture of Dorian Gray|Oscar Wilde
+Alice's Adventures in Wonderland|Lewis Carroll|Charles Lutwidge Dodgson
+The Adventures of Tom Sawyer|Mark Twain|Samuel Clemens|Samuel Langhorne Clemens
+The Wonderful Wizard of Oz|L. Frank Baum|L Frank Baum
+Little Women|Louisa May Alcott
+The Scarlet Letter|Nathaniel Hawthorne
+The Call of the Wild|Jack London
+The Jungle Book|Rudyard Kipling
+Treasure Island|Robert Louis Stevenson
+The Time Machine|H. G. Wells|H.G. Wells|HG Wells|Herbert George Wells
+The Hound of the Baskervilles|Arthur Conan Doyle|Sir Arthur Conan Doyle
+Peter and Wendy|J. M. Barrie|J.M. Barrie|James Matthew Barrie
+Anne of Green Gables|Lucy Maud Montgomery|L. M. Montgomery|L.M. Montgomery
+The Secret Garden|Frances Hodgson Burnett
+Black Beauty|Anna Sewell
+The Wind in the Willows|Kenneth Grahame
+The Adventures of Pinocchio|Carlo Collodi
+The Three Musketeers|Alexandre Dumas|Alexandre Dumas pere|Alexandre Dumas père
+Les Miserables|Victor Hugo
+Around the World in Eighty Days|Jules Verne
+The Phantom of the Opera|Gaston Leroux
+Madame Bovary|Gustave Flaubert
+War and Peace|Leo Tolstoy|Lev Tolstoy
+Crime and Punishment|Fyodor Dostoevsky|Fyodor Dostoyevsky
+The Metamorphosis|Franz Kafka
+Don Quixote|Miguel de Cervantes|Miguel de Cervantes Saavedra
+The Divine Comedy|Dante Alighieri|Dante
+Paradise Lost|John Milton
+Hamlet|William Shakespeare
+The Canterbury Tales|Geoffrey Chaucer
+Gulliver's Travels|Jonathan Swift
+Robinson Crusoe|Daniel Defoe
+The Last of the Mohicans|James Fenimore Cooper
+The Age of Innocence|Edith Wharton
+Middlemarch|George Eliot|Mary Ann Evans
+The Woman in White|Wilkie Collins
+The Jungle|Upton Sinclair
+Siddhartha|Hermann Hesse
+The Prince|Niccolo Machiavelli|Niccolò Machiavelli
+The Republic|Plato
+Walden|Henry David Thoreau
+The Souls of Black Folk|W. E. B. Du Bois|W.E.B. Du Bois|W.E.B. DuBois

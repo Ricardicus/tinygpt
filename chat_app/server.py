@@ -61,7 +61,8 @@ class ChatServer(ThreadingHTTPServer):
     def load_model(self, model_path):
         checkpoint = torch.load(model_path, map_location='cpu', weights_only=True)
         config = checkpoint['config']
-        if (not self.tokenizer.preserve_whitespace or not self.tokenizer.vocab
+        if (checkpoint.get("eod_id") != self.tokenizer.eod_id
+                or not self.tokenizer.preserve_whitespace or not self.tokenizer.vocab
                 or self.tokenizer.vocab_size != config['vocab_size']
                 or min(self.tokenizer.vocab.values()) < 0
                 or max(self.tokenizer.vocab.values()) >= config['vocab_size']):
@@ -106,6 +107,8 @@ class ChatServer(ThreadingHTTPServer):
                                 initial_model_input=self.tokenizer.decode(ids[-self.model.context_length:]))
             for token in generate_token_ids(self.model, ids, max_tokens, self.device, temperature, top_k,
                                             use_kv_cache=self.use_kv_cache):
+                if token == getattr(self.tokenizer, "eod_id", None):
+                    break
                 generated.append(token)
                 text = self.tokenizer.decode(generated)
                 if metadata is not None:

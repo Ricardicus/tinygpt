@@ -156,6 +156,46 @@ bash datasets/wiki-mix/train.sh \
 
 For a custom corpus, invoke `python main.py` with `--rawdata`, `--data-config`, and your chosen training options directly. A new tokenizer first counts chunks and learns merges. The reader then packs tokens into windows of `context_length + 1` and uses shifted inputs and targets. Each epoch shuffles all complete training windows and visits each once. At batch 16 and context 512, a full optimizer update has 8,192 target tokens.
 
+New tokenizers trained by `main.py` reserve the final vocabulary ID for `<|endoftext|>`. Pretraining and validation append it once per file that produces tokens, after all text chunks. Ordinary text containing the marker stays ordinary text. The model learns the separator and can still attend across it within a packed window. Generation stops on the special ID. Fine-tuning uses its own response end marker.
+
+Existing tokenizers retain their original packing. For a fresh run, you can reuse an existing tokenizer's merges by creating a separate copy with one additional ID.
+
+```bash
+python other/add_eod.py tokenizers/fineweb-wiki-english.json tokenizers/fineweb-wiki-english-eod.json
+```
+
+For an 8,192-token source, use the new path with `--vocab_size 8193` and a fresh model path. The reader rebuilds token caches when switching tokenizers. Keep the original tokenizer for existing checkpoints, including resumed runs.
+
+### Curriculum learning
+
+Add `--curriculum "$PWD/curriculum.example.json"` to a fresh pretraining command. Copy the example and edit it to match your corpus.
+
+```json
+[
+  {"at": "0%",  "add": ["fineweb-edu", "ballast-t2"]},
+  {"at": "30%", "add": ["wikipedia@en"]},
+  {"at": "60%", "add": ["gutenberg"]}
+]
+```
+
+Each `at` is a percentage of the first epoch's optimizer updates, rounded down, or an integer count of completed updates. For example, `"at": 10000` makes the group eligible for update 10,001. Start at zero and use strictly increasing release times. Startup prints the resolved schedule.
+
+For datasets prepared by `other/download_datasets.py`, set `DATASET` to the directory containing `train.sh`. List the names you can use in `add` with
+
+```bash
+ls -1 "$DATASET/corpus/"
+```
+
+Use the exact names shown, including language suffixes. For example, `wikipedia@sv` and `fineweb-edu-translated@swe` can join at different stages. If the downloader created `wikipedia/`, use `"wikipedia"`. Omit the `corpus/` prefix and the download size.
+
+Paths are relative to the corpus root. A directory includes its descendants. A more specific path such as `books/advanced.txt` overrides a broader directory. Every training file must be covered and every selector must match training files after exclusions and the validation split. Validation stays fixed across stages. Tokenizer preparation and caching still see all training groups up front.
+
+At each release the trainer shuffles the new windows together with all unused eligible windows. A window crossing groups waits for the later group. Each complete window runs once per epoch. If a group would run out too soon, startup reports how early to open the next one. Later epochs shuffle the whole corpus together. Release times control eligibility, with no guaranteed proportion per batch.
+
+Resume with the same schedule, batch size, tokenizer and unchanged training files in the same location. Curriculum checkpoints reconstruct the shuffle and skip completed updates within the epoch. The first curriculum run rebuilds the training cache in the usual location. Changing only release times for a fresh run reuses that cache.
+
+### Token caches
+
 The reader streams four-byte token IDs to disk and opens the cache as a read-only memory map. The OS can reclaim cached pages under memory pressure. Shuffle indices and gathered batches use RAM. Training and validation have separate caches when a split is enabled. Changes to file selection, paths, sizes, modification times, or tokenizer settings trigger a rebuild. Verbose startup reports scanning, tokenizer preparation, and cache progress.
 
 ### Count tokens from a previous run
@@ -228,7 +268,7 @@ Omit `--output` for an interactive plot. For a named tensor, pass the `.paramete
 
 Pretraining saves to `--model` every 1,000 optimizer updates and at each epoch end. `--save-every-steps N` changes the interval. Set it to `0` for epoch-end saves only. Each successful save atomically replaces the previous file. Copy a checkpoint to a separate path when you want to retain a particular step for evaluation.
 
-To continue a run, launch pretraining with the same model, tokenizer, and corpus. A full checkpoint restores weights, architecture, optimizer moments, update counters, and any saved learning-rate schedule. **A mid-epoch checkpoint restarts traversal of that epoch with a fresh shuffle.** Some windows can be seen again. Checkpoint step counters and schedule position continue from the save.
+To continue a run, launch pretraining with the same model, tokenizer, and corpus. A full checkpoint restores weights, architecture, optimizer moments, update counters, and any saved learning-rate schedule. Without a curriculum, a mid-epoch checkpoint restarts that epoch with a fresh shuffle. Some windows can be seen again. Checkpoint step counters and schedule position continue from the save.
 
 On resume, omitted learning-rate and beta options retain their saved values. An explicit `--lr` overrides the constant rate or the peak of a cosine schedule. Launcher defaults count as explicit arguments. A saved cosine schedule retains its original length even if batch size or epochs change. `--lr-decay-steps` overrides the total from the original schedule start. Enabling cosine on a constant-rate checkpoint starts a schedule at its saved global step. Switching to `--lr-schedule constant` returns to the latest optimizer rate unless you also set `--lr`.
 
@@ -276,6 +316,85 @@ python main.py finetune --data datasets/instructions/corpus \
 Fine-tuning requires a new output path, creates a fresh AdamW optimizer, holds out 5% of examples by default, and counts training windows up front. Epoch completion and throughput appear every 100 steps and at epoch end. Throughput counts input positions, including prompt and padding. To compile fine-tuning, pass `--compile-model` or, on a QK-normalized checkpoint, `--compile-qk-norm`.
 
 By default, fine-tuning validates and saves at epoch end. The interval flags in the example add checks and saves every 500 optimizer steps. Progress goes to `<output>.progress.csv` and evaluations to `<output>.progress.csv.validation.csv`. `--log-progress` chooses another base log path. Logs append, but step and epoch numbering start over for each new fine-tuning run. An intermediate checkpoint can serve as the base for another run with a fresh optimizer.
+
+## Verifiable questions and SFT evaluation
+
+Build the English RLVR dataset offline from the repository root with Python 3.
+
+```bash
+python other/generate_rlvr_dataset.py
+```
+
+The default output is `datasets/rlvr/`. Generated datasets are ignored by Git. Run the same command on the training machine to recreate the splits. Running the same command again checks the seed, split sizes, task counts and answer keys, then reuses the files without rewriting them. For different settings or an incomplete dataset, choose a new destination.
+
+```bash
+python other/generate_rlvr_dataset.py --output datasets/rlvr-small \
+  --train 5000 --validation 500 --test 500 --seed 42
+```
+
+The counts specify synthetic questions. The generator adds 91 factual training questions and 29 each for validation and test. Defaults produce 100,091 rows in `train.jsonl`, 1,029 in `validation.jsonl` and 1,029 in `test.jsonl`. See `manifest.json` for the seed and task counts. Keep the seed and validation and test sizes fixed when increasing the training size. Use validation for development and reserve test for final comparisons.
+
+Synthetic tasks cover arithmetic, age ordering, reading comprehension with missing information, sorting into JSON, DNA complements and constant-speed distance calculations. The small factual set draws on [European capitals](https://www.nationsonline.org/oneworld/capitals_europe.htm), [US statehood dates](https://www.50states.com/statehood.htm) and [NIST atomic numbers](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html). Categories share templates across splits. The generator keeps each fact and each generated problem in one split. Pretraining and earlier SFT corpora may already contain the facts.
+
+Each JSONL line contains one question. For example,
+
+```json
+{"id":"example","task":"geography","context":"","instruction":"What is the capital of Norway? Reply only with the city name.","answers":["Oslo"],"verifier":"exact"}
+```
+
+In `rlvr.py`, `prompt_for(row)` formats the optional context and instruction with the TinyGPT SFT headings. The verifier and answer key stay out of the prompt. After generation strips the stop marker, `reward(row, response)` returns 0 or 1 for the complete trimmed response. The verifiers check case-insensitive exact answers, case-sensitive literals, integers or ordered JSON arrays of integers. Exact and integer checks ignore trailing periods, exclamation marks and question marks. Internal punctuation remains significant. Literal and JSON checks retain their original rules. A correct answer embedded in an explanation fails a short-answer check. These files are for scoring generated answers. The existing `main.py finetune` loader expects its usual supervised text files.
+
+### Factual recall
+
+Use the offline facts-only collection to measure what an SFT model can recall without a supplied passage. It contains 414 questions spanning world capitals, historical events and statehood dates, authors and atomic numbers. The extra questions and source references live in [other/rlvr_facts.txt](other/rlvr_facts.txt). The collection does not require the original Wikipedia corpus. It cannot establish which facts the model saw during pretraining.
+
+```bash
+python other/generate_rlvr_dataset.py --facts-only
+python other/benchmark_rlvr.py --model "$SFT_MODEL" --tokenizer "$TOKENIZER" \
+  --data datasets/rlvr-facts/validation.jsonl --attempts 8 --max-new-tokens 64 \
+  --log fact-rollouts.jsonl
+```
+
+This creates a separate directory with 226 training, 107 validation and 81 test questions. Each split cycles through topics until each topic runs out. With the same seed, questions shared with the mixed dataset retain their split. Add `--task geography --task history` to benchmark those two topics alone. The fixed factual set does not use synthetic count options.
+
+### Check an SFT model before RL
+
+Set `SFT_MODEL` and `TOKENIZER` to the checkpoint and matching tokenizer paths. Try a short validation run first.
+
+```bash
+python other/benchmark_rlvr.py --model "$SFT_MODEL" --tokenizer "$TOKENIZER" \
+  --limit 20 --attempts 4 --max-new-tokens 48 --log validation-rollouts.jsonl
+```
+
+Remove `--limit` to score the full validation file. Use `--task reading --task unanswerable` to focus on context use, or `--data datasets/rlvr/test.jsonl` for final testing. Logs require a new path and record responses and rewards after each question. Sampling uses the KV cache by default. Keep the sampling settings fixed across checkpoints.
+
+Pass@1 estimates single-sample accuracy across all draws. Pass@K measures the fraction of questions with at least one success in K attempts. Mixed groups contain both successes and failures and can provide a group-relative reward signal. Check per-task results because synthetic tasks dominate the overall average. Inspect the responses for truncation and format failures before interpreting a low score. This command evaluates a checkpoint without updating its weights.
+
+### Train with GRPO
+
+Run `python main.py rlvr --help` for all options. Start from an SFT checkpoint that stores its response end marker. The following example uses the facts-only questions generated above and writes into a fresh directory.
+
+```bash
+RUN=$(mktemp -d "$PWD/artifacts-rlvr-$(date +%F)-XXXXXX")
+python main.py rlvr \
+  --base-model "$SFT_MODEL" --tokenizer "$TOKENIZER" \
+  --data datasets/rlvr-facts/train.jsonl \
+  --validation-data datasets/rlvr-facts/validation.jsonl \
+  --output "$RUN/model.pt" --log-progress "$RUN/progress.csv" \
+  --log-rollouts "$RUN/rollouts.jsonl" \
+  --group-size 8 --batch-size 2 --max-new-tokens 64 --temperature 0.8 \
+  --lr 1e-6 --epochs 3 --save-every-steps 100 --validation-every-steps 50
+```
+
+Each batch contains two questions in this example. For each question, the trainer samples eight responses and standardizes their binary rewards using the group mean and population standard deviation. Only groups with both correct and incorrect answers contribute gradients. If the entire batch has uniform groups, AdamW skips the update. Watch **Updates** and **Mixed** early in training. If updates stay at zero, try easier questions or additional short-answer SFT before spending more compute.
+
+Sampling uses the full vocabulary and the KV cache by default. The trainer records the probability of each sampled token under the temperature-scaled policy. It includes sampled stop tokens in training and removes them before verification. The prompt plus the generation budget must fit the context window. Each response is scored again with gradients enabled, one at a time to limit memory use. The clipped objective averages token losses within each response and gives each mixed group equal weight.
+
+The default `--policy-epochs 1` makes one update on fresh samples. The initial probability ratio is approximately one, so the scalar loss can be near zero even with a nonzero gradient. Set `--policy-epochs 2` to reuse each mixed batch for a second update with the original sampling probabilities and `--clip-epsilon 0.2`. The default `--kl-beta 0` avoids a second model. Positive values add a sampled KL penalty against a frozen copy of the starting checkpoint on the same device.
+
+Console steps, CSV steps and save and validation intervals count rollout batches, including skipped batches. CSV `optimizer_steps` and checkpoint `global_step` count actual updates. Each CSV row reports mean reward, pass@K, fraction of mixed groups, token entropy in nats and generation throughput. Loss and gradient norm come from the last policy update and are blank for skipped batches. Validation reports greedy exact accuracy over the held-out file. This differs from sampled pass@K. Both validation and saves run at epoch end even with interval zero.
+
+The optional rollout log records each training question, responses, rewards and advantages. Logs append. Saves atomically replace the latest output checkpoint within a run. Use a fresh output path for each run. A saved model can be used for inference or as a new RLVR base with a fresh optimizer. Exact mid-run resumption is unsupported.
 
 ## Inference and chat
 

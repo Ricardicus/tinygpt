@@ -8,6 +8,9 @@ from datetime import timedelta, datetime
 from corpus import text_chunks
 
 
+EOD_TOKEN = "<|endoftext|>"
+
+
 class BPE:
     def __init__(
         self,
@@ -27,6 +30,7 @@ class BPE:
         self.alphabet = set(" \t\r\n")
         self.character_freq = Counter()
         self.unknown_token = None
+        self.eod_id = None
         self.skipped_words = 0
         self.vocab_size = vocab_size
         self._encoding_state = None
@@ -122,7 +126,16 @@ class BPE:
         """Characters/symbols required before learning any merges."""
         return self.alphabet | {ch for word in self.word_freq for ch in word} | set("'\"<->?!:")
 
-    def train(self, batch_merges: int = 4):
+    def add_eod(self):
+        """Extend a tokenizer without renumbering any existing IDs."""
+        if EOD_TOKEN in self.vocab or self.vocab_size in self.rev_vocab:
+            raise ValueError("End-of-document token or ID already in use")
+        self.eod_id = self.vocab_size
+        self.vocab[EOD_TOKEN] = self.eod_id
+        self.rev_vocab[self.eod_id] = EOD_TOKEN
+        self.vocab_size += 1
+
+    def train(self, batch_merges: int = 4, *, reserve_eod=False):
         """
         Learn BPE merges until vocab size is reached or no more merges.
 
@@ -133,19 +146,25 @@ class BPE:
         self._encoding_state = None
         if batch_merges < 1:
             raise ValueError("batch_merges must be positive")
+        target = self.vocab_size - int(reserve_eod)
+        self.eod_id = None
         vocab = self.base_alphabet()
-        if len(vocab) >= self.vocab_size:
+        if len(vocab) >= target:
             raise ValueError(
                 f"BPE base alphabet requires {len(vocab):,} tokens, but vocab_size "
-                f"is {self.vocab_size:,}; increase vocab_size to leave room for merges."
+                f"is {target:,}; increase vocab_size to leave room for merges."
             )
         iteration = 0
 
-        while len(vocab) < self.vocab_size:
+        while len(vocab) < target:
             start_time = time.time()
 
             # Count all pair frequencies once
             pairs = self.get_stats()
+            if reserve_eod:
+                # Literal marker text in documents must remain ordinary text.
+                for i in range(1, len(EOD_TOKEN)):
+                    pairs.pop((EOD_TOKEN[:i], EOD_TOKEN[i:]), None)
             if not pairs:
                 break
 
@@ -158,7 +177,7 @@ class BPE:
                 new_symbol = self.merge_vocab((a, b))
                 self.merges[(a, b)] = freq
                 vocab.add(new_symbol)
-                if len(vocab) >= self.vocab_size:
+                if len(vocab) >= target:
                     break  # stop early if we reached target vocab size
 
             iteration += 1
@@ -166,7 +185,7 @@ class BPE:
             # --- progress output ---
             if self.verbose:
                 elapsed = time.time() - start_time
-                pct = int(len(vocab) / max(self.vocab_size, 1) * 100)
+                pct = int(len(vocab) / max(target, 1) * 100)
                 print(
                     f"\rBPE training... {pct}% "
                     f"(iteration {iteration}, merged {len(self.merges)} pairs, "
@@ -175,12 +194,15 @@ class BPE:
                 )
 
             # stop if we reached vocab target
-            if len(vocab) >= self.vocab_size:
+            if len(vocab) >= target:
                 break
 
         # ---- Build vocab dicts ----
         self.vocab = {tok: i for i, tok in enumerate(sorted(vocab))}
         self.rev_vocab = {i: tok for tok, i in self.vocab.items()}
+        if reserve_eod:
+            self.vocab_size = target
+            self.add_eod()
 
         if self.verbose:
             print(
@@ -189,7 +211,7 @@ class BPE:
         self.word_freq.clear()
         if self.verbose and self.skipped_words:
             print(f"BPE sampling limits skipped {self.skipped_words:,} words.")
-        return len(vocab) == self.vocab_size
+        return len(vocab) == target
 
     def encode_word(self, word):
         """Encode a single word using learned merges."""
@@ -296,6 +318,12 @@ class BPE:
     def save(self, path: str = None):
         """Save the BPE model to a JSON file."""
         out_path = path or self.model_file
+        with open(out_path, "w", encoding="utf-8") as f:
+            self.write_json(f)
+        if self.verbose:
+            print(f"Saved BPE model to {out_path}")
+
+    def write_json(self, output):
         data = {
             "vocab_size": self.vocab_size,
             "lower_case": self.lower_case,
@@ -306,10 +334,9 @@ class BPE:
             # save merges as list of [a, b, freq] for portability
             "merges": [[a, b, freq] for (a, b), freq in self.merges.items()],
         }
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-        if self.verbose:
-            print(f"Saved BPE model to {out_path}")
+        if self.eod_id is not None:
+            data["eod_id"] = self.eod_id
+        json.dump(data, output, indent=2)
 
     def load(self, path: str = None):
         """
@@ -337,6 +364,15 @@ class BPE:
         self.rev_vocab = {v: k for k, v in self.vocab.items()}
         if self.unknown_token is not None and self.unknown_token not in self.vocab:
             raise ValueError("Tokenizer fallback token is missing from its vocabulary")
+
+        self.eod_id = payload.get("eod_id")
+        if self.eod_id is not None and (
+            type(self.eod_id) is not int or not 0 <= self.eod_id < self.vocab_size
+            or self.vocab.get(EOD_TOKEN) != self.eod_id
+            or len(self.rev_vocab) != len(self.vocab)
+            or any(a + b == EOD_TOKEN for a, b in self.merges)
+        ):
+            raise ValueError("Invalid end-of-document token in tokenizer")
 
         # training data intentionally left empty
         self.word_freq = {}
@@ -430,15 +466,15 @@ def getBPE(
                 print(f"Validation character coverage: {path}", flush=True)
                 last_report = time.monotonic()
     base_size = len(bpe.base_alphabet())
-    if bpe_alphabet_policy == "limit" and (base_size >= bpe.vocab_size or
+    if bpe_alphabet_policy == "limit" and (base_size >= bpe.vocab_size - 1 or
                                           (bpe_max_chars and base_size > bpe_max_chars)):
         cap = bpe_max_chars or max(len(set(" \t\r\n'\"<->?!:")) + 1, bpe.vocab_size // 2)
-        if cap >= bpe.vocab_size:
+        if cap >= bpe.vocab_size - 1:
             raise ValueError("Vocabulary is too small to hold reserved symbols plus merges")
         bpe.restrict_alphabet(cap, keep_chars=keep_chars)
         print(f"Limiting BPE base alphabet from {base_size:,} to {len(bpe.base_alphabet()):,} tokens. "
               f"Less frequent characters map to <unk>; vocabulary stays at {bpe.vocab_size:,}.", flush=True)
-    elif bpe_alphabet_policy == "expand" and base_size >= bpe.vocab_size:
+    elif bpe_alphabet_policy == "expand" and base_size >= bpe.vocab_size - 1:
         requested = bpe.vocab_size
         # Retain all observed Unicode characters and leave room for useful merges.
         required = base_size + max(2048, requested // 2)
@@ -449,7 +485,7 @@ def getBPE(
     if verbose:
         print(f"Training BPE merges on {sample_count}/{total} chunks "
               f"(base alphabet: {len(bpe.base_alphabet()):,}, vocabulary target: {bpe.vocab_size:,}).", flush=True)
-    bpe.train()
+    bpe.train(reserve_eod=True)
 
     if tokenizer_path:
         bpe.save(tokenizer_path)
