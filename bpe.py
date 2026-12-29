@@ -20,13 +20,15 @@ class BPE:
         lower_case=True,
         end_of_word_mark="</w>",
         max_unique_words=100_000,
-        max_word_chars=4096
+        max_word_chars=4096,
+        leading_space=False,
     ):
         if max_unique_words < 1 or max_word_chars < 1:
             raise ValueError("BPE word limits must be positive")
         self.max_unique_words = max_unique_words
         self.max_word_chars = max_word_chars
         self.preserve_whitespace = True
+        self.leading_space = leading_space
         self.alphabet = set(" \t\r\n")
         self.character_freq = Counter()
         self.unknown_token = None
@@ -45,13 +47,21 @@ class BPE:
         self.lower_case = lower_case
         self.end_of_word_mark = end_of_word_mark
 
+    def _pieces(self, text):
+        # Try a space-prefixed word first. Consume other whitespace one
+        # character at a time so the last space in a run can join the word.
+        pattern = r" ?\S+|\s" if self.leading_space else r"\S+|\s+"
+        for match in re.finditer(pattern, text):
+            yield match.group()
+
     def add_corpus(self, text: str):
         """Add raw text data to the training corpus (frequency-counted)."""
         if self.lower_case:
             text = text.lower()
         self.observe_characters(text)
-        for match in re.finditer(r"\S+", text):
-            word = match.group()
+        for word in self._pieces(text):
+            if word.isspace():
+                continue
             self.alphabet.update(word)
             if len(word) > self.max_word_chars:
                 self.skipped_words += 1
@@ -281,8 +291,7 @@ class BPE:
             for word in text.strip().split():
                 ids.extend(self.encode_word(word))
             return ids
-        for match in re.finditer(r"\s+|\S+", text):
-            piece = match.group()
+        for piece in self._pieces(text):
             if piece.isspace():
                 for char in piece:
                     if char not in self.vocab:
@@ -328,6 +337,7 @@ class BPE:
             "vocab_size": self.vocab_size,
             "lower_case": self.lower_case,
             "preserve_whitespace": self.preserve_whitespace,
+            "leading_space": self.leading_space,
             "unknown_token": self.unknown_token,
             "vocab": self.vocab,
             "end-of-word-mark": self.end_of_word_mark,
@@ -350,6 +360,7 @@ class BPE:
         # Missing flag denotes a legacy tokenizer; keep its token IDs/behavior.
         self._encoding_state = None
         self.preserve_whitespace = payload.get("preserve_whitespace", False)
+        self.leading_space = payload.get("leading_space", False)
         self.unknown_token = payload.get("unknown_token")
         self.lower_case = payload.get("lower_case", self.lower_case)
         self.vocab_size = int(payload.get("vocab_size", self.vocab_size))
@@ -392,6 +403,7 @@ def getBPE(
     bpe_alphabet_policy="limit",
     bpe_max_chars=0,
     bpe_keep_chars="",
+    bpe_leading_space=False,
 ):
     """Load existing tokenizer or train a new one."""
     if tokenizer_path and os.path.exists(tokenizer_path):
@@ -402,6 +414,8 @@ def getBPE(
             lower_case=lower_case,
         )
         bpe.load()
+        if bpe_leading_space and not bpe.leading_space:
+            raise ValueError("--bpe-leading-space requires a fresh tokenizer path or an existing leading-space tokenizer")
         if bpe_keep_chars:
             print('Using an existing tokenizer; --bpe-keep-chars cannot change its vocabulary.', flush=True)
         if verbose:
@@ -420,6 +434,7 @@ def getBPE(
         vocab_size=vocab_size,
         verbose=verbose,
         model_file=(tokenizer_path or "bpe_model.json"),
+        leading_space=bpe_leading_space,
         lower_case=lower_case,
     )
     keep_chars = bpe_keep_chars.lower() if lower_case else bpe_keep_chars

@@ -144,6 +144,8 @@ class TokenizedDataReader:
             if stage_file_ends[-1] != len(self.files):
                 raise ValueError("Curriculum must cover all training files")
             manifest["stage_file_ends"] = stage_file_ends
+        if bpe.leading_space:
+            manifest["leading_space"] = True
         if bpe.eod_id is not None:
             manifest["eod_id"] = bpe.eod_id
         if bpe.unknown_token is not None:
@@ -619,9 +621,11 @@ class TextCorpusReader:
         round_off_at_whitespace=True,
         corpus_config=None,
         verbose=False,
+        leading_space=False,
     ):
         self.lower_case = lower_case
         self.verbose = verbose
+        self.leading_space = leading_space
         self.delimiter = delimiter
         self.encoding = encoding
         self.buffer_size = buffer_size
@@ -649,7 +653,7 @@ class TextCorpusReader:
         if self.shuffle:
             random.shuffle(files)
         for path in files:
-            for text in text_chunks(path, chunk_size=max(1024, self.buffer_size)):
+            for text in text_chunks(path, chunk_size=max(1024, self.buffer_size), leading_space=self.leading_space):
                 yield text.lower() if self.lower_case else text
 
     def iter(self, buffer_size=10_000):
@@ -662,7 +666,7 @@ class TextCorpusReader:
             total = 0
             last_report = time.monotonic()
             for index, path in enumerate(self.files, 1):
-                for _ in text_chunks(path, chunk_size=max(1024, self.buffer_size)):
+                for _ in text_chunks(path, chunk_size=max(1024, self.buffer_size), leading_space=self.leading_space):
                     total += 1
                     if self.verbose and time.monotonic() - last_report >= 2:
                         print(f"Counting input: file {index:,} / {len(self.files):,} | {total:,} chunks", flush=True)

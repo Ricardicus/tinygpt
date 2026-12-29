@@ -110,7 +110,7 @@ def split_validation_files(files, folder, fraction, seed):
             [p for p in files if p in held_out])
 
 
-def text_chunks(path, chunk_size=65536, max_word_chars=4096):
+def text_chunks(path, chunk_size=65536, max_word_chars=4096, *, leading_space=False):
     """Stream text with exact whitespace; discard oversized words (e.g. blobs).
 
     Only a partial word crosses read boundaries. Invalid UTF-8 is replaced.
@@ -121,6 +121,7 @@ def text_chunks(path, chunk_size=65536, max_word_chars=4096):
     with open(path, encoding="utf-8", errors="replace", newline="") as source:
         pending = ""
         dropping = False
+        carry = ""
         while True:
             block = source.read(chunk_size)
             if not block:
@@ -137,21 +138,29 @@ def text_chunks(path, chunk_size=65536, max_word_chars=4096):
             boundary = list(re.finditer(r"\s+", text))
             if boundary:
                 end = boundary[-1].end()
-                yield re.sub(r"\S+", lambda m: m.group() if len(m.group()) <= max_word_chars else "", text[:end])
+                chunk = re.sub(r"\S+", lambda m: m.group() if len(m.group()) <= max_word_chars else "", text[:end])
+                # Keep the last space with the next word, even if the word
+                # spans reads. Flush any trailing space at this file's EOF.
+                if leading_space:
+                    chunk = carry + chunk
+                    carry = " " if chunk.endswith(" ") else ""
+                    chunk = chunk.removesuffix(carry)
+                if chunk:
+                    yield chunk
                 pending = text[end:]
             else:
                 pending = text
             if len(pending) > max_word_chars:
                 pending = ""
                 dropping = True
-        if pending:
-            yield pending
+        if carry or pending:
+            yield carry + pending
 
 
 def encoded_chunks(path, tokenizer, lower_case):
     """Yield a corpus file's token IDs one pretraining chunk at a time."""
     has_tokens = False
-    for text in text_chunks(path):
+    for text in text_chunks(path, leading_space=tokenizer.leading_space):
         try:
             ids = tokenizer.encode(text.lower() if lower_case else text)
             if ids:

@@ -114,10 +114,13 @@ BPE starts with individual characters and learns merges for frequent adjacent sy
 | Setting | Effect when training a new tokenizer |
 | --- | --- |
 | `--vocab_size` | Target number of vocabulary entries, including base characters, reserved symbols, and learned merges. |
+| `--bpe-leading-space` | Allow one ASCII space before a word to merge with it, for example `" the"`. Off by default. Extra spaces, tabs, line breaks, and trailing spaces stay separate. The setting is saved in the tokenizer JSON and used automatically for pretraining, fine-tuning, and inference. |
 | `--bpe-part` | Fraction of training text chunks used for merge statistics. Files are shuffled before traversal, then the first fraction of chunks is used. All selected text is scanned for character coverage, including held-out files when validation is enabled. |
 | `--bpe-max-words` | Cap on distinct words retained for merge learning. The default is 100,000. This bounds the word table even when the corpus is much larger. |
 | `--bpe-alphabet-policy` | `limit` (default) maps rare characters to `<unk>` when the base alphabet would fill the vocabulary. The automatic cap reserves roughly half the vocabulary for merges. `expand` grows the vocabulary on overflow and `error` stops training. |
 | `--bpe-max-chars` and `--bpe-keep-chars` | Set a specific base-alphabet cap and guarantee characters within it. Reserved symbols also consume slots. Characters mapped to `<unk>` lose their original spelling. |
+
+To try leading-space merges, add `--bpe-leading-space` to a new run with fresh `--tokenizer` and `--model` paths. The flag rejects an existing tokenizer without the setting. Older tokenizer files retain their original encoding. The token cache fingerprint includes the mode, so switching modes rebuilds the training cache. Each document is encoded independently, including when a space falls at a read boundary. The end-of-document ID stays separate.
 
 For English, Swedish, and Spanish together, one example is `--vocab_size 16384 --lower-case false --bpe-max-chars 256 --bpe-keep-chars 'åäöÅÄÖáéíóúüñ¿¡ÁÉÍÓÚÜÑ'`. Character selection affects new tokenizers only. `--bpe-part` controls the tokenizer sample. The model trains on every complete training window.
 

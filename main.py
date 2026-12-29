@@ -316,12 +316,12 @@ def write_progress_row(path, row, position=None):
     return position
 
 
-def getData(verbose=True, lower_case=True, rawdata_folder="rawdata", oneliners=[], corpus_config=None):
+def getData(verbose=True, lower_case=True, rawdata_folder="rawdata", oneliners=[], corpus_config=None, leading_space=False):
     if verbose:
         print("Initializing data reader...", flush=True)
     datareader = TextCorpusReader(
         rawdata_folder, lower_case=lower_case, to_new_lines=oneliners,
-        corpus_config=corpus_config, verbose=verbose
+        corpus_config=corpus_config, verbose=verbose, leading_space=leading_space
     )
     if verbose:
         print(f"DataReader ready: {len(datareader.files):,} corpus files", flush=True)
@@ -540,6 +540,8 @@ def parse_args(argv=None):
                         help="New tokenizer behavior when characters exceed vocabulary capacity: limit rare characters to <unk> (default), expand vocabulary, or error.")
     parser.add_argument("--bpe-max-chars", type=int, default=0,
                         help="Optional base alphabet token cap, including reserved symbols and <unk>, for policy limit; 0 caps to half the vocabulary only when it overflows.")
+    parser.add_argument("--bpe-leading-space", action="store_true",
+                        help="Learn merges with one preceding ASCII space when training a new tokenizer.")
     parser.add_argument("--bpe-keep-chars", default="", metavar="TEXT",
                         help="Characters to guarantee in a newly trained tokenizer, even when limiting the alphabet.")
     parser.add_argument(
@@ -689,7 +691,7 @@ def finetune_examples(path, tokenizer, context_length, response_end_marker=DEFAU
     prompt += RESPONSE_MARKER
     if not response.strip():
         raise ValueError(f'Empty response: {path}')
-    # The marker ends in whitespace, so the tokenizer cannot merge across the boundary.
+    # Encode separately to match the inference prompt and keep stop IDs independent.
     prompt_ids = tokenizer.encode(prompt)
     response_ids = tokenizer.encode(response) + tokenizer.encode(response_end_marker)
     if not prompt_ids or not response_ids:
@@ -906,6 +908,7 @@ def main(argv=None):
                 verbose=args.verbose,
                 tokenizer_path=args.tokenizer,
                 bpe_part=args.bpe_part,
+                bpe_leading_space=args.bpe_leading_space,
                 lower_case=args.lower_case,
             )
 
@@ -935,6 +938,7 @@ def main(argv=None):
                 verbose=args.verbose,
                 tokenizer_path=args.tokenizer,
                 bpe_part=args.bpe_part,
+                bpe_leading_space=args.bpe_leading_space,
                 lower_case=args.lower_case,
             )
             args.vocab_size = bpe.vocab_size
@@ -1086,6 +1090,7 @@ def main(argv=None):
         lower_case=args.lower_case,
         rawdata_folder=args.rawdata,
         oneliners=oneliners,
+        leading_space=args.bpe_leading_space,
         corpus_config=corpus_config,
     )
     validation_files = None
@@ -1124,6 +1129,7 @@ def main(argv=None):
         bpe_alphabet_policy=args.bpe_alphabet_policy,
         bpe_max_chars=args.bpe_max_chars,
         bpe_keep_chars=args.bpe_keep_chars,
+        bpe_leading_space=args.bpe_leading_space,
     )
     args.vocab_size = bpe.vocab_size
 
