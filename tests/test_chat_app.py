@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 import torch
 
 from bpe import BPE
-from chat_app.server import ChatServer, format_prompt
+from chat_app.server import ChatServer, format_prompt, prompt_window
 from tinygpt import TinyGPT
 
 
@@ -36,8 +36,29 @@ class ChatAppTests(unittest.TestCase):
         self.assertEqual(format_prompt([('user', 'Hello')]),
                          '### Instruction\nHello\n\n### Response\n')
         self.assertEqual(format_prompt([('user', 'First'), ('assistant', 'Answer'), ('user', 'Next')]),
-                         '### Context\nUser: First\n\nAssistant: Answer\n\n'
+                         '### Context\nQuestion: First\nAnswer: Answer\n\n'
                          '### Instruction\nNext\n\n### Response\n')
+
+    def test_context_window_keeps_complete_recent_exchanges(self):
+        class Tokenizer:
+            encode = staticmethod(list)
+
+        messages = [('user', 'First'), ('assistant', 'A long answer ' * 20),
+                    ('user', 'Second'), ('assistant', 'Two'),
+                    ('user', 'Third'), ('assistant', 'Three'),
+                    ('user', 'What was the previous answer?')]
+        full = format_prompt(messages)
+        recent = ('### Context\nQuestion: Second\nAnswer: Two\n\n'
+                  'Question: Third\nAnswer: Three\n\n'
+                  '### Instruction\nWhat was the previous answer?\n\n### Response\n')
+        for limit, expected in [(len(full), full), (len(recent), recent),
+                                (len(recent) - 1, format_prompt(messages[4:])),
+                                (len(format_prompt(messages[4:])) - 1, format_prompt(messages[-1:])),
+                                (10, full[-10:])]:
+            with self.subTest(limit=limit):
+                ids, length = prompt_window(messages, Tokenizer(), limit)
+                self.assertEqual(''.join(ids), expected)
+                self.assertEqual(length, len(full))
 
     def test_generation_stops_at_checkpoint_marker(self):
         class Tokenizer:
@@ -69,7 +90,7 @@ class ChatAppTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             tokenizer = BPE(vocab_size=64, lower_case=False)
-            tokenizer.add_corpus('### Instruction\nHello\n\n### Response\nHello world!\n\n### Context\nUser: Hello\n\nAssistant: Hello')
+            tokenizer.add_corpus('### Instruction\nHello\n\n### Response\nHello world!\n\n### Context\nQuestion: Hello\nAnswer: Hello')
             tokenizer.train()
             tokenizer.save(str(root / 'tokenizer.json'))
             config = dict(vocab_size=64, context_length=16, d_model=8, n_heads=2, num_layers=1)
@@ -125,7 +146,7 @@ class ChatAppTests(unittest.TestCase):
                 self.assertEqual(len(records), 2)
                 self.assertEqual(records[-1]['model'], str(root / 'model.pt'))
                 self.assertEqual(records[-1]['response'], second['content'])
-                self.assertIn('### Context\nUser: Hello', records[-1]['prompt'])
+                self.assertIn('### Context\nQuestion: Hello', records[-1]['prompt'])
                 self.assertGreater(records[-1]['prompt_tokens'], records[-1]['context_length'])
                 other = request('/api/chats', {})['id']
                 with urlopen(Request(base + f'/api/chats/{chat}', method='DELETE')) as response:

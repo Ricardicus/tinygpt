@@ -410,6 +410,8 @@ python other/inference.py --model "$RUN/instruct.pt" --tokenizer "$RUN/tokenizer
 
 Both `main.py --prompt` and the standalone inference script support sampling controls. For a simple factual completion check, run `python tests/test_factfulness.py --model "$RUN/model.pt" --tokenizer "$RUN/tokenizer.json"`. It scores a small built-in prompt set. To run the software regression suite, use `python -m unittest discover -s tests -v`.
 
+For follow-up questions, the chat server lists earlier exchanges under `### Context` in chronological order, with `Question:` and `Answer:` on consecutive lines. Only the latest question goes under `### Instruction`. When the prompt is too long, the server drops the oldest complete question-and-answer pairs until it fits. The full conversation stays in SQLite. If the latest instruction alone exceeds the window, the model sees its final tokens. With `--log-io`, compare `prompt` with `initial_model_input` to see which turns reached the model.
+
 The inference scripts and chat server use a key/value (KV) cache to store attention keys and values per generation by default. After the initial prompt, the model processes one new token per forward pass while the prefix fits. When the window slides, retained tokens shift absolute positions and their representations are recomputed. Pass `--no-kv-cache` to disable this optimization, including in the factuality runner.
 
 ### Local chat server

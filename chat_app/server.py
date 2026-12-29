@@ -24,11 +24,32 @@ def format_prompt(messages):
     instruction = messages[-1][1]
     if history:
         conversation = '\n\n'.join(
-            f"{'User' if role == 'user' else 'Assistant'}: {content}"
-            for role, content in history
+            f'Question: {question}\nAnswer: {answer}'
+            for (_, question), (_, answer) in zip(history[::2], history[1::2])
         )
         return f'### Context\n{conversation}\n\n### Instruction\n{instruction}\n\n### Response\n'
     return f'### Instruction\n{instruction}\n\n### Response\n'
+
+
+def prompt_window(messages, tokenizer, limit):
+    """Keep the longest suffix of complete exchanges that fits with the instruction."""
+    ids = tokenizer.encode(format_prompt(messages))
+    full_length = len(ids)
+    if full_length <= limit or len(messages) == 1:
+        return ids[-limit:], full_length
+
+    # Each saved exchange is a user/assistant pair. Find the first pair we
+    # can keep without cutting off the context heading or splitting a turn.
+    low, high = 1, len(messages) // 2
+    while low < high:
+        mid = (low + high) // 2
+        if len(tokenizer.encode(format_prompt(messages[2 * mid:]))) <= limit:
+            high = mid
+        else:
+            low = mid + 1
+    ids = tokenizer.encode(format_prompt(messages[2 * low:]))
+    # An oversized instruction on its own still uses the model's sliding window.
+    return ids[-limit:], full_length
 
 
 class ChatServer(ThreadingHTTPServer):
@@ -94,17 +115,16 @@ class ChatServer(ThreadingHTTPServer):
         return db
 
     def generate_stream(self, messages, max_tokens, temperature, top_k, metadata=None):
-        prompt = format_prompt(messages)
-        ids = self.tokenizer.encode(prompt)
-        if not ids:
-            raise ValueError('Prompt contains no encodable tokens')
         generated = []
         emitted = 0
         with self.lock, torch.inference_mode():
+            ids, full_length = prompt_window(messages, self.tokenizer, self.model.context_length)
+            if not ids:
+                raise ValueError('Prompt contains no encodable tokens')
             if metadata is not None:
                 metadata.update(model=self.info['model'], tokenizer=self.info['tokenizer'],
-                                context_length=self.model.context_length, prompt_tokens=len(ids),
-                                initial_model_input=self.tokenizer.decode(ids[-self.model.context_length:]))
+                                context_length=self.model.context_length, prompt_tokens=full_length,
+                                initial_model_input=self.tokenizer.decode(ids))
             for token in generate_token_ids(self.model, ids, max_tokens, self.device, temperature, top_k,
                                             use_kv_cache=self.use_kv_cache):
                 if token == getattr(self.tokenizer, "eod_id", None):
