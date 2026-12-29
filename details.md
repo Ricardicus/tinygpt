@@ -408,7 +408,24 @@ python other/inference.py --model "$RUN/instruct.pt" --tokenizer "$RUN/tokenizer
 
 `--temperature 0` selects the highest-scoring next token. The defaults (`--temperature 1` and `--top-k 0`) sample across the vocabulary. `--max-new-tokens` caps the continuation. The script stops at a generated checkpoint end marker and hides it by default. Use `--show-end-marker` to display it. `--tokens-per-second` writes elapsed generation time, actual generated token count, and throughput to stderr. Timing includes prompt processing and starts after checkpoint loading.
 
-Both `main.py --prompt` and the standalone inference script support sampling controls. For a simple factual completion check, run `python tests/test_factfulness.py --model "$RUN/model.pt" --tokenizer "$RUN/tokenizer.json"`. It scores a small built-in prompt set. To run the software regression suite, use `python -m unittest discover -s tests -v`.
+Both `main.py --prompt` and the standalone inference script support sampling controls. To run the software regression suite, use `python -m unittest discover -s tests -v`.
+
+### Factual recall benchmark
+
+Run the same selection in both formats to measure how prompt wording affects recall. Use the same tokenizer, seed, temperature and generation budget for comparable runs. The following example samples 100 questions in each mode and writes individual responses to a new file.
+
+```bash
+python tests/test_factfulness.py --model "$SFT_MODEL" --tokenizer "$TOKENIZER" \
+  --mode both --limit 100 --log recall.jsonl
+```
+
+Omit `--limit` to run all 689 questions per mode. The default `--mode completion` uses text prefixes, including plain question/answer prefixes for history. `--mode chat` uses a fresh single-turn prompt with the chat server's instruction and response headings and honors the checkpoint stop marker. Defaults are 30 new tokens, temperature 0.01, seed 42 and KV caching. Use `--verbose` to print successes as well as failures.
+
+The suite interleaves shuffled categories. Repeat `--category` to select from `capitals`, `countries`, `states`, `history`, `chemistry`, `literature`, `astronomy`, `units`, `general` and `opposites`. Some questions test the same relationship in both directions. The question bank shares facts with the RLVR dataset. For comparisons before and after GRPO, pass `--exclude-rlvr datasets/rlvr-facts/train.jsonl` on both runs. This skips matching source questions and their reverse forms. Other training data may still contain those facts.
+
+Accuracy counts responses starting with an accepted answer or a recognized sentence form. The separate mention count checks for a whole answer anywhere in the generated text. Inspect the JSONL when the two differ. Correct paraphrases can miss the stricter check and a mention can appear in an incorrect answer. Neither metric checks every subsequent claim.
+
+For comparison with the historical 39-prompt result, run `python tests/test_factfulness.py --model "$SFT_MODEL" --tokenizer "$TOKENIZER" --suite legacy`. This retains the original first-sentence substring rule. Its percentage is not directly comparable to expanded accuracy.
 
 For follow-up questions, the chat server lists earlier exchanges under `### Context` in chronological order, with `Question:` and `Answer:` on consecutive lines. Only the latest question goes under `### Instruction`. When the prompt is too long, the server drops the oldest complete question-and-answer pairs until it fits. The full conversation stays in SQLite. If the latest instruction alone exceeds the window, the model sees its final tokens. With `--log-io`, compare `prompt` with `initial_model_input` to see which turns reached the model.
 
