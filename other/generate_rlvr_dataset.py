@@ -1,14 +1,18 @@
 """Build reproducible short-answer RLVR questions and answer keys offline."""
 import argparse
+import csv
+import hashlib
 from collections import Counter
 import json
 from pathlib import Path
 import random
 import sys
 import tempfile
+import unicodedata
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rlvr import read_questions, reward
+from other.rlvr_natural import naturalize
 
 # Small offline fact tables. Each subject stays in just one split.
 # https://www.nationsonline.org/oneworld/capitals_europe.htm
@@ -212,14 +216,63 @@ def additional_facts():
         yield row
 
 
-def split_facts(rows, splits, rng, validation_fraction):
+KNOWLEDGE_PATH = Path(__file__).with_name("rlvr_knowledge.tsv")
+# Each row represents one subject and one relationship. Source IDs remain
+# available in the JSONL for audits, never in the prompt given to the model.
+KNOWLEDGE_PROMPTS = {
+    "film": ("general", "Who directed the film {}? Reply only with the name."),
+    "game": ("general", "Who developed the video game {}? Reply only with the name."),
+    "city": ("cities", "Which country is the city of {} in? Reply only with the country name."),
+    "book": ("books", 'Who wrote "{}"? Reply only with the author\'s name.'),
+    "painting": ("art", 'Who painted "{}" in the collection of the Museum of Modern Art in New York? '
+                 'Reply only with the artist\'s name.'),
+    "battle": ("battles", "In what year did the {} take place? Reply only with the year."),
+    "nobel": ("science", "In which field did {} win a Nobel Prize? Reply only with the field."),
+    "constellation": ("astronomy", "In which constellation is the star {}? Reply only with the constellation."),
+    "languages": ("technology", "Who designed the programming language {}? Reply only with the name."),
+    "software": ("technology", "Who developed the operating system {}? Reply only with the name."),
+}
+
+
+def knowledge_facts(path=KNOWLEDGE_PATH, *, include_subject=False):
+    seen_ids, subjects = set(), set()
+    with path.open(encoding="utf-8") as source:
+        reader = csv.DictReader(source, delimiter="\t", quoting=csv.QUOTE_NONE)
+        if reader.fieldnames != ["relation", "source_id", "subject", "answers"]:
+            raise ValueError(f"{path} has an invalid knowledge bank header")
+        for index, record in enumerate(reader, 2):
+            if None in record or not all(record.values()):
+                raise ValueError(f"{path} line {index} has missing or extra fields")
+            relation, subject = record["relation"], record["subject"]
+            source_id = record["source_id"]
+            answers = record["answers"].split("|")
+            normalized = "".join(c for c in unicodedata.normalize("NFKD", subject.casefold()) if c.isalnum())
+            if (not normalized or not source_id or source_id in seen_ids or normalized in subjects
+                    or relation not in KNOWLEDGE_PROMPTS or not all(answers)):
+                raise ValueError(f"{path} line {index} has a duplicate or invalid fact")
+            seen_ids.add(source_id)
+            subjects.add(normalized)
+            task, template = KNOWLEDGE_PROMPTS[relation]
+            verifier = "integer" if relation == "battle" else "exact"
+            row = question(task, template.format(subject), answers[0], verifier)
+            row["answers"] = answers
+            row["source_id"] = source_id
+            row["relation"] = relation
+            if include_subject:
+                row["subject"] = subject
+            if not all(reward(row, a) for a in answers):
+                raise ValueError(f"{path} line {index} has an invalid answer")
+            yield row
+
+
+def split_facts(rows, splits, rng, validation_fraction, test_fraction=0.2):
     by_task = {}
     for row in rows:
         by_task.setdefault(row["task"], []).append(row)
     for group in by_task.values():
         rng.shuffle(group)
         n = max(1, int(len(group) * validation_fraction))
-        m = n + max(1, len(group) // 5)
+        m = n + max(1, int(len(group) * test_fraction))
         splits["validation"].extend(group[:n])
         splits["test"].extend(group[n:m])
         splits["train"].extend(group[m:])
@@ -350,7 +403,10 @@ def expanded_splits(splits, seed):
             rows.append(row)
 
 
-def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_only=False, expanded=False):
+def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_only=False, expanded=False,
+             knowledge=False, natural=False):
+    if natural and not (expanded or facts_only or knowledge):
+        expanded = knowledge = True
     if facts_only and expanded:
         raise ValueError("Choose only one fixed dataset mode")
     output = Path(output)
@@ -359,20 +415,37 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
     rng = random.Random(seed)
     splits = {"train": [], "validation": [], "test": []}
     # Partition legacy facts first to preserve the original mixed dataset's split assignments.
-    split_facts(facts(), splits, rng, 0.2)
+    if not knowledge or expanded or facts_only:
+        split_facts(facts(), splits, rng, 0.2)
     counts = {"validation": validation, "test": test, "train": train}
     if facts_only or expanded:
         split_facts(additional_facts(), splits, rng, 0.3)
+    if facts_only or expanded or knowledge:
         counts = dict.fromkeys(counts, 0)
     if expanded:
         expanded_splits(splits, seed)
     prefix = "expanded-" if expanded else "facts-" if facts_only else ""
+    bank = None
+    if knowledge:
+        prefix += "knowledge-"
+        records = list(knowledge_facts(include_subject=natural))
+        bank = {"facts": len(records), "sha256": hashlib.sha256(KNOWLEDGE_PATH.read_bytes()).hexdigest()}
+        # Keep bank membership identical whether generated alone or with the
+        # older datasets. Never pass the new rows through fact_variants.
+        split_facts(records, splits, random.Random(seed), 0.05, 0.05)
+    if natural:
+        prefix += "natural-"
+        for split, rows in splits.items():
+            splits[split] = naturalize(rows, random.Random(f"{seed}-{split}"))
     if output.exists():
         try:
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
             if (manifest.get("facts_only", False) != facts_only
-                    or manifest.get("expanded", False) != expanded):
+                    or manifest.get("expanded", False) != expanded
+                    or manifest.get("natural", False) != natural):
                 raise ValueError("different dataset mode")
+            if manifest.get("knowledge") != bank:
+                raise ValueError("different knowledge bank or dataset mode")
             if manifest["seed"] != seed:
                 raise ValueError("different seed")
             for split, count in counts.items():
@@ -397,6 +470,10 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
         metadata["facts_only"] = True
     if expanded:
         metadata["expanded"] = True
+    if natural:
+        metadata["natural"] = True
+    if knowledge:
+        metadata["knowledge"] = bank
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         # Keep held-out files fixed when scaling up the training split.
@@ -412,7 +489,7 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
                         break
                 rows.append(row)
             rng.shuffle(rows)
-            if facts_only or expanded:
+            if facts_only or expanded or knowledge:
                 interleave_tasks(rows)
             with (Path(tmp) / f"{split}.jsonl").open("w", encoding="utf-8") as out:
                 for index, row in enumerate(rows):
@@ -436,15 +513,26 @@ def main():
                        help="Expand the factual splits with answer checks, paired questions, math, units and reading.")
     modes.add_argument("--facts-only", action="store_true",
                         help="Use fixed factual questions only, interleaved by topic.")
+    parser.add_argument("--natural", action="store_true",
+                        help="Vary questions, score complete sentences and add paired questions. "
+                             "Used alone, includes --expanded and --knowledge.")
+    parser.add_argument("--knowledge", action="store_true",
+                        help="Use the offline source-linked fact bank alone or add it to --expanded or --facts-only.")
     parser.add_argument("--seed", type=int, default=42)
     for split, default in (("train", 100000), ("validation", 1000), ("test", 1000)):
         parser.add_argument(f"--{split}", type=int, default=argparse.SUPPRESS,
                             help=f"Synthetic {split} questions, plus fixed factual questions (default {default})")
     args = parser.parse_args()
-    if (args.facts_only or args.expanded) and any(hasattr(args, s) for s in ("train", "validation", "test")):
+    if args.natural and not (args.facts_only or args.expanded or args.knowledge):
+        args.expanded = args.knowledge = True
+    if (args.facts_only or args.expanded or args.knowledge) and any(hasattr(args, s) for s in ("train", "validation", "test")):
         parser.error("These modes use fixed split sizes. Omit synthetic question counts.")
     if args.output is None:
         name = "rlvr-expanded" if args.expanded else "rlvr-facts" if args.facts_only else "rlvr"
+        if args.knowledge:
+            name += "-knowledge"
+        if args.natural:
+            name += "-natural"
         args.output = Path("datasets") / name
     try:
         generate(**vars(args))

@@ -1,6 +1,7 @@
 """TinyGPT short-answer tasks. Keep the answer key out of the model prompt."""
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 
@@ -9,11 +10,47 @@ def prompt_for(row):
     return f"{context}### Instruction\n{row['instruction']}\n\n### Response\n"
 
 
+def _normalize(text):
+    text = unicodedata.normalize("NFC", text).casefold()
+    text = text.translate(str.maketrans({"’": "'", "“": '"', "”": '"'}))
+    return " ".join(text.split()).rstrip(".!。！")
+
+
+def _responses(part):
+    # Templates come from the question generator. Only the exact subject
+    # and answer are allowed. No free text before or after a matched claim.
+    for answer in part["answers"]:
+        for form in ("{}", "It is {}", "It's {}", "The answer is {}", *part["forms"]):
+            yield _normalize(form.replace("{}", answer))
+
+
+def _pair_matches(parts, text):
+    first, second = parts
+    left, right = set(_responses(first)), set(_responses(second))
+    # Try every boundary because names can themselves contain commas, periods
+    # or "and". Require complete answers on both sides, in the requested order.
+    numbered = re.match(r"^1[.)]\s+", text)
+    if numbered:
+        text = text[numbered.end():]
+        separator = r"\s+2[.)]\s+"
+    else:
+        separator = r"[,;]\s*(?:and\s+)?|[.!]\s+|\s+and\s+|\n+"
+    for match in re.finditer(separator, text, flags=re.IGNORECASE):
+        if (_normalize(text[:match.start()]) in left
+                and _normalize(text[match.end():]) in right):
+            return True
+    return False
+
+
 def reward(row, response):
     """Score the entire completion after the generation stop marker has been removed."""
     text = response.strip()
     answers = row["answers"]
     verifier = row["verifier"]
+    if verifier == "sentence":
+        return float(_normalize(text) in _responses(row))
+    if verifier == "pair":
+        return float(_pair_matches(row["parts"], text))
     # Strip sentence endings only. Keep internal punctuation and structured formats intact.
     if verifier in ("exact", "integer"):
         text = text.rstrip(".!?。！？").rstrip()

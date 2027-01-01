@@ -374,6 +374,63 @@ The remaining tasks cover small integer calculations, unit conversions, reading 
 
 In the training example below, use `--data datasets/rlvr-expanded/train.jsonl` and `--validation-data datasets/rlvr-expanded/validation.jsonl`. A first pass with `--epochs 1 --validation-every-steps 0` validates at epoch end. At batch size 2 that is 1,200 rollout batches. Only batches with mixed rewards produce updates. Check per-task mixed rates in the rollout log before spending more compute. For comparisons with the December run, keep seed 42 and score both checkpoints on the original `datasets/rlvr-facts/test.jsonl` separately. The expanded test includes these same facts.
 
+### Offline RLVR knowledge bank
+
+[other/rlvr_knowledge.tsv](other/rlvr_knowledge.tsv) contains 7,115 additional subject–answer records. Each produces one question. Alternative spellings count as accepted answers to that same question. The generator needs only the repository files and Python.
+
+To combine the bank with the expanded training mix, run
+
+```bash
+python other/generate_rlvr_dataset.py --expanded --knowledge
+DATA=datasets/rlvr-expanded-knowledge
+```
+
+Use `--data "$DATA/train.jsonl" --validation-data "$DATA/validation.jsonl"` with `main.py rlvr`. With batch size 2, one epoch takes 4,406 rollout batches. For a first run, `--validation-every-steps 0` avoids evaluating 910 questions every 50 batches. To estimate the share of questions that yield a learning signal, sample the validation file with `other/benchmark_rlvr.py --data "$DATA/validation.jsonl" --limit 100 --attempts 8` and your model and tokenizer options. If all samples for a question are wrong, that group provides no relative reward signal. Reserve the test file for final evaluation.
+
+| Generator flags | Directory under `datasets/` | Train | Validation | Test |
+|---|---|---:|---:|---:|
+| `--knowledge` | `rlvr-knowledge` | 6,413 | 351 | 351 |
+| `--facts-only --knowledge` | `rlvr-facts-knowledge` | 6,639 | 458 | 432 |
+| `--expanded --knowledge` | `rlvr-expanded-knowledge` | 8,812 | 910 | 807 |
+
+Keep the seed fixed across runs. With the default seed 42, all three modes assign the same bank records to the same splits. The bank uses approximately 90/5/5 by topic. The previous collections retain their original assignments. For a direct comparison with December, evaluate the original 81 facts separately. Avoid adding scores from overlapping collections. The manifest records a SHA-256 digest of the TSV. After changing the bank, generate into a new directory.
+
+#### Sources and limitations
+
+The TSV is an offline snapshot. It was filtered automatically and spot-checked. The loader rejects repeated source IDs, repeated normalized subjects, and invalid answer keys. It leaves `source_id` and `relation` in the JSONL for inspection. Only the instruction and optional context enter the prompt.
+
+| Task | Records | How to look up a record |
+|---|---:|---|
+| `cities` | 1,704 | [Natural Earth populated places](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/), `ne:` followed by `ne_id`. City and country names use the populated places table. [World Cities](https://github.com/datasets/world-cities) helped filter names found in multiple countries. |
+| `books` | 1,497 | [Project Gutenberg catalog](https://www.gutenberg.org/ebooks/offline_catalogs.html), `pg:` followed by the ebook number. English texts with one credited author, capped at 12 titles per author. |
+| `art` | 1,376 | [MoMA collection data](https://github.com/MuseumofModernArt/collection), `moma:` followed by the artwork ObjectID. Painting titles and credited artists. |
+| `battles` | 1,277 | Wikidata point in time (P585), using the year for a named battle. |
+| `science` | 639 | Wikidata award received (P166), checked against the [Nobel Prize API](https://api.nobelprize.org/2.1/laureates?limit=1500) through 2024. Physics, chemistry and physiology or medicine. |
+| `technology` | 247 | Wikidata developer (P178) for operating systems and designer (P287) for programming languages. |
+| `general` | 243 | Wikidata directors (P57) for films and developers (P178) for games, with release year (P577) to distinguish titles. |
+| `astronomy` | 132 | Wikidata constellation (P59) for names selected from the [HYG star catalog](https://github.com/astronexus/HYG-Database). |
+
+IDs beginning with `Q` refer to [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing). For example, `Q937` links to [Albert Einstein](https://www.wikidata.org/wiki/Q937). The data came from the [query service](https://query.wikidata.org/). The bank uses one selected relationship per subject. Records were filtered for ambiguous names, multiple values, unsupported characters and overlap with earlier questions. These checks cannot eliminate all ambiguity. Cities can share names, historical events can recur, and a single credited developer may represent a larger team. Strict scoring can reject valid aliases. Review unexpected answers against the source before treating a reward as evidence of factual error. Results are weighted toward cities, books, paintings and battles.
+
+### Conversational RLVR prompts and paired answers
+
+Use the following command for varied wording, sentence verification and more two-part instructions.
+
+```bash
+python other/generate_rlvr_dataset.py --natural
+DATA=datasets/rlvr-expanded-knowledge-natural
+```
+
+On its own, `--natural` includes both `--expanded` and `--knowledge`. You can also add it to one of the individual modes, for example `--facts-only --natural`. All commands without `--natural` retain the old wording and scoring. When moving the generator to another machine, include `rlvr.py`, `other/rlvr_natural.py`, both fact files and the generator. The files under `datasets/` are generated locally.
+
+With seed 42 the full mix contains 10,580 training questions, 1,041 validation questions and 930 test questions. There are 1,882 two-part training instructions. Questions are phrased using seeded templates after the original facts have been assigned to splits. Paired questions combine facts from the same split or ask for two details from a single passage. Only 56 training prompts still say “Reply only”, for case-sensitive chemical symbols.
+
+- The `sentence` verifier accepts a bare answer, an allowed alias or a complete statement matching a subject-specific form. For Norway, “Oslo”, “Oslo is the capital of Norway.” and “The capital of Norway is Oslo.” can all score 1. “Oslo or Bergen” and “Oslo. Actually, Bergen.” score 0.
+- The `pair` verifier requires both answers in the requested order. It accepts forms such as “Oslo and Paris”, “Oslo, Paris”, two recognized sentences or a numbered list. Missing, reversed or additional answers score 0. Existing semicolon exercises keep their explicit formatting requirement.
+- The verifier uses whole-response matching. It can reject valid paraphrases outside its templates. No model judges free-form explanations. The `forms`, `parts`, answers and source IDs stay outside the prompt.
+
+Use `--data "$DATA/train.jsonl" --validation-data "$DATA/validation.jsonl"` for training. A 64-token budget fits the canonical short answers plus the December stop marker. Allow 128 tokens when testing longer two-sentence responses. Compare checkpoints on identical files and generation settings. Scores from the older strict benchmark and the conversational benchmark measure different behavior.
+
 ### Check an SFT model before RL
 
 Set `SFT_MODEL` and `TOKENIZER` to the checkpoint and matching tokenizer paths. Try a short validation run first.

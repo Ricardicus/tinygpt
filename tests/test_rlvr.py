@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from other.benchmark_rlvr import evaluate, summarize
-from other.generate_rlvr_dataset import generate
+from other.generate_rlvr_dataset import generate, knowledge_facts
 from rlvr import prompt_for, read_questions, reward
 
 
@@ -109,6 +109,50 @@ class RLVRTests(unittest.TestCase):
                 counts = manifest["splits"][split]
                 self.assertEqual(counts["reading"], counts["unanswerable"])
                 self.assertEqual(len(counts), 14)
+
+    def test_knowledge_bank(self):
+        rows = list(knowledge_facts())
+        self.assertGreaterEqual(len(rows), 5000)
+        self.assertEqual(len({r["source_id"] for r in rows}), len(rows))
+        self.assertEqual(len(set(map(prompt_for, rows))), len(rows))
+        examples = {r["source_id"]: r for r in rows}
+        for source, answer in [("Q937", "Physics"), ("pg:12", "Lewis Carroll"),
+                               ("Q2005", "Brendan Eich"), ("moma:78311", "Pablo Picasso")]:
+            row = examples[source]
+            self.assertEqual(reward(row, answer), 1)
+            self.assertEqual(reward(row, answer + " or something else"), 0)
+            self.assertNotIn(source, prompt_for(row))
+        with tempfile.TemporaryDirectory() as d:
+            bank = Path(d) / "facts.tsv"
+            header = "relation\tsource_id\tsubject\tanswers\n"
+            first = "city\tne:1\tSão Paulo\tBrazil\n"
+            for bad in ["city\tne:2\tSao Paulo\tBrazil", "city\tne:1\tMalmo\tSweden",
+                        "battle\tQ1\tBattle of Example\twrong", "city\tne:2\tMissing field"]:
+                bank.write_text(header + first + bad + "\n")
+                with self.assertRaises(ValueError):
+                    list(knowledge_facts(bank))
+
+    def test_knowledge_split_stability(self):
+        with tempfile.TemporaryDirectory() as d:
+            bank, combined, old = [Path(d) / x for x in ("bank", "combined", "old")]
+            manifest = generate(bank, knowledge=True)
+            self.assertEqual(generate(bank, knowledge=True), manifest)
+            generate(old, expanded=True)
+            generate(combined, knowledge=True, expanded=True)
+            seen = set()
+            for file in bank.glob("*.jsonl"):
+                standalone = list(read_questions(file))
+                combined_rows = list(read_questions(combined / file.name))
+                original = list(read_questions(old / file.name))
+                self.assertEqual({r["source_id"] for r in standalone},
+                                 {r["source_id"] for r in combined_rows if "source_id" in r})
+                prompts = set(map(prompt_for, combined_rows))
+                self.assertEqual(len(prompts), len(combined_rows))
+                self.assertEqual(prompts, set(map(prompt_for, original)) | set(map(prompt_for, standalone)))
+                self.assertTrue(seen.isdisjoint(prompts))
+                seen.update(prompts)
+            with self.assertRaisesRegex(FileExistsError, "knowledge"):
+                generate(old, expanded=True, knowledge=True)
 
     def test_existing_dataset(self):
         with tempfile.TemporaryDirectory() as d:
