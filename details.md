@@ -328,14 +328,14 @@ Build the English RLVR dataset offline from the repository root with Python 3.
 python other/generate_rlvr_dataset.py
 ```
 
-The default output is `datasets/rlvr/`. Generated datasets are ignored by Git. Run the same command on the training machine to recreate the splits. Running the same command again checks the seed, split sizes, task counts and answer keys, then reuses the files without rewriting them. For different settings or an incomplete dataset, choose a new destination.
+The default output is `datasets/rlvr-expanded-knowledge-natural/` with 10,580 training, 1,041 validation and 930 test questions. The bare command includes the expanded mix, the knowledge bank and conversational scoring. Generated datasets are ignored by Git. Run the same command on the training machine to recreate the splits. Running the same command again checks the seed, split sizes, task counts and answer keys, then reuses the files without rewriting them. For different settings or an incomplete dataset, choose a new destination.
 
 ```bash
-python other/generate_rlvr_dataset.py --output datasets/rlvr-small \
+python other/generate_rlvr_dataset.py --no-natural --output datasets/rlvr-small \
   --train 5000 --validation 500 --test 500 --seed 42
 ```
 
-The counts specify synthetic questions. The generator adds 91 factual training questions and 29 each for validation and test. Defaults produce 100,091 rows in `train.jsonl`, 1,029 in `validation.jsonl` and 1,029 in `test.jsonl`. See `manifest.json` for the seed and task counts. Keep the seed and validation and test sizes fixed when increasing the training size. Use validation for development and reserve test for final comparisons.
+Use `--no-natural` alone to generate the original synthetic mix in `datasets/rlvr/`. Custom split counts also select this mode automatically. The counts specify synthetic questions. The generator adds 91 factual training questions and 29 each for validation and test. The original synthetic defaults produce 100,091 rows in `train.jsonl`, 1,029 in `validation.jsonl` and 1,029 in `test.jsonl`. See `manifest.json` for the seed and task counts. Keep the seed and validation and test sizes fixed when increasing the training size. Use validation for development and reserve test for final comparisons.
 
 Synthetic tasks cover arithmetic, age ordering, reading comprehension with missing information, sorting into JSON, DNA complements and constant-speed distance calculations. The small factual set draws on [European capitals](https://www.nationsonline.org/oneworld/capitals_europe.htm), [US statehood dates](https://www.50states.com/statehood.htm) and [NIST atomic numbers](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html). Categories share templates across splits. The generator keeps each fact and each generated problem in one split. Pretraining and earlier SFT corpora may already contain the facts.
 
@@ -352,7 +352,7 @@ In `rlvr.py`, `prompt_for(row)` formats the optional context and instruction wit
 Use the offline facts-only collection to measure what an SFT model can recall without a supplied passage. It contains 414 questions spanning world capitals, historical events and statehood dates, authors and atomic numbers. The extra questions and source references live in [other/rlvr_facts.txt](other/rlvr_facts.txt). The collection does not require the original Wikipedia corpus. It cannot establish which facts the model saw during pretraining.
 
 ```bash
-python other/generate_rlvr_dataset.py --facts-only
+python other/generate_rlvr_dataset.py --facts-only --no-natural
 python other/benchmark_rlvr.py --model "$SFT_MODEL" --tokenizer "$TOKENIZER" \
   --data datasets/rlvr-facts/validation.jsonl --attempts 8 --max-new-tokens 64 \
   --log fact-rollouts.jsonl
@@ -365,7 +365,7 @@ This creates a separate directory with 226 training, 107 validation and 81 test 
 Run this on the training machine to create a separate collection.
 
 ```bash
-python other/generate_rlvr_dataset.py --expanded
+python other/generate_rlvr_dataset.py --expanded --no-natural
 ```
 
 With the default seed 42, `datasets/rlvr-expanded/` contains 2,399 training, 559 validation and 456 test questions. It retains the original facts in their existing splits. Each fact gets a correct and incorrect candidate to judge. Paired questions require both answers in order, separated by a semicolon. Geography adds reverse lookups. Chemistry adds element names and case-sensitive symbols from the [NIST element table](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html). Variations of the same fact stay together, so question counts exceed the number of independent facts.
@@ -378,16 +378,16 @@ In the training example below, use `--data datasets/rlvr-expanded/train.jsonl` a
 
 [other/rlvr_knowledge.tsv](other/rlvr_knowledge.tsv) contains 7,115 additional subject–answer records. Each produces one question. Alternative spellings count as accepted answers to that same question. The generator needs only the repository files and Python.
 
-To combine the bank with the expanded training mix, run
+To reproduce the original combination of the bank and expanded training mix with strict scoring, run
 
 ```bash
-python other/generate_rlvr_dataset.py --expanded --knowledge
+python other/generate_rlvr_dataset.py --expanded --knowledge --no-natural
 DATA=datasets/rlvr-expanded-knowledge
 ```
 
 Use `--data "$DATA/train.jsonl" --validation-data "$DATA/validation.jsonl"` with `main.py rlvr`. With batch size 2, one epoch takes 4,406 rollout batches. For a first run, `--validation-every-steps 0` avoids evaluating 910 questions every 50 batches. To estimate the share of questions that yield a learning signal, sample the validation file with `other/benchmark_rlvr.py --data "$DATA/validation.jsonl" --limit 100 --attempts 8` and your model and tokenizer options. If all samples for a question are wrong, that group provides no relative reward signal. Reserve the test file for final evaluation.
 
-| Generator flags | Directory under `datasets/` | Train | Validation | Test |
+| Generator flags with `--no-natural` | Directory under `datasets/` | Train | Validation | Test |
 |---|---|---:|---:|---:|
 | `--knowledge` | `rlvr-knowledge` | 6,413 | 351 | 351 |
 | `--facts-only --knowledge` | `rlvr-facts-knowledge` | 6,639 | 458 | 432 |
@@ -417,11 +417,11 @@ IDs beginning with `Q` refer to [Wikidata](https://www.wikidata.org/wiki/Wikidat
 Use the following command for varied wording, sentence verification and more two-part instructions.
 
 ```bash
-python other/generate_rlvr_dataset.py --natural
+python other/generate_rlvr_dataset.py
 DATA=datasets/rlvr-expanded-knowledge-natural
 ```
 
-On its own, `--natural` includes both `--expanded` and `--knowledge`. You can also add it to one of the individual modes, for example `--facts-only --natural`. All commands without `--natural` retain the old wording and scoring. When moving the generator to another machine, include `rlvr.py`, `other/rlvr_natural.py`, both fact files and the generator. The files under `datasets/` are generated locally.
+Conversational wording, sentence scoring and extra paired questions are enabled by default for all fixed collections. For example, `--facts-only` writes to `datasets/rlvr-facts-natural/`. Use `--facts-only --no-natural` to recreate the original benchmark. The explicit `--natural` flag remains supported. When moving the generator to another machine, include `rlvr.py`, `other/rlvr_natural.py`, both fact files and the generator. The files under `datasets/` are generated locally.
 
 With seed 42 the full mix contains 10,580 training questions, 1,041 validation questions and 930 test questions. There are 1,882 two-part training instructions. Questions are phrased using seeded templates after the original facts have been assigned to splits. Paired questions combine facts from the same split or ask for two details from a single passage. Only 56 training prompts still say “Reply only”, for case-sensitive chemical symbols.
 
@@ -501,7 +501,7 @@ Accuracy counts responses starting with an accepted answer or a recognized sente
 
 For comparison with the historical 39-prompt result, run `python tests/test_factfulness.py --model "$SFT_MODEL" --tokenizer "$TOKENIZER" --suite legacy`. This retains the original first-sentence substring rule. Its percentage is not directly comparable to expanded accuracy.
 
-For follow-up questions, the chat server lists earlier exchanges under `### Context` in chronological order, with `Question:` and `Answer:` on consecutive lines. Only the latest question goes under `### Instruction`. When the prompt is too long, the server drops the oldest complete question-and-answer pairs until it fits. The full conversation stays in SQLite. If the latest instruction alone exceeds the window, the model sees its final tokens. With `--log-io`, compare `prompt` with `initial_model_input` to see which turns reached the model.
+For follow-up questions, the chat server lists earlier exchanges under `### Context` in chronological order, with `Question:` and `Answer:` on consecutive lines. Under `### Instruction`, the chat server introduces the model as a friendly, helpful assistant and asks it to answer each part clearly. The latest user message follows verbatim. This introduction also applies to the factuality runner in chat mode. When the prompt is too long, the server drops the oldest complete question-and-answer pairs until it fits. The full conversation stays in SQLite. If the latest instruction alone exceeds the window, the model sees its final tokens. With `--log-io`, compare `prompt` with `initial_model_input` to see which turns reached the model.
 
 The inference scripts and chat server use a key/value (KV) cache to store attention keys and values per generation by default. After the initial prompt, the model processes one new token per forward pass while the prefix fits. When the window slides, retained tokens shift absolute positions and their representations are recomputed. Pass `--no-kv-cache` to disable this optimization, including in the factuality runner.
 

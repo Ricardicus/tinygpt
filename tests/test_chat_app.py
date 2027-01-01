@@ -33,11 +33,13 @@ class ChatAppTests(unittest.TestCase):
             self.assertEqual(record['model'], 'model.pt')
 
     def test_previous_turns_are_context_before_latest_instruction(self):
+        instruction = ("### Instruction\nYou are a friendly, helpful assistant. "
+                       "Answer each part of the user's question clearly.\n\n")
         self.assertEqual(format_prompt([('user', 'Hello')]),
-                         '### Instruction\nHello\n\n### Response\n')
+                         instruction + 'Hello\n\n### Response\n')
         self.assertEqual(format_prompt([('user', 'First'), ('assistant', 'Answer'), ('user', 'Next')]),
                          '### Context\nQuestion: First\nAnswer: Answer\n\n'
-                         '### Instruction\nNext\n\n### Response\n')
+                         + instruction + 'Next\n\n### Response\n')
 
     def test_context_window_keeps_complete_recent_exchanges(self):
         class Tokenizer:
@@ -50,7 +52,7 @@ class ChatAppTests(unittest.TestCase):
         full = format_prompt(messages)
         recent = ('### Context\nQuestion: Second\nAnswer: Two\n\n'
                   'Question: Third\nAnswer: Three\n\n'
-                  '### Instruction\nWhat was the previous answer?\n\n### Response\n')
+                  + format_prompt(messages[-1:]))
         for limit, expected in [(len(full), full), (len(recent), recent),
                                 (len(recent) - 1, format_prompt(messages[4:])),
                                 (len(format_prompt(messages[4:])) - 1, format_prompt(messages[-1:])),
@@ -90,7 +92,7 @@ class ChatAppTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             tokenizer = BPE(vocab_size=64, lower_case=False)
-            tokenizer.add_corpus('### Instruction\nHello\n\n### Response\nHello world!\n\n### Context\nQuestion: Hello\nAnswer: Hello')
+            tokenizer.add_corpus(format_prompt([('user', 'Hello'), ('assistant', 'Hello world!'), ('user', 'Hello')]))
             tokenizer.train()
             tokenizer.save(str(root / 'tokenizer.json'))
             config = dict(vocab_size=64, context_length=16, d_model=8, n_heads=2, num_layers=1)
@@ -132,7 +134,7 @@ class ChatAppTests(unittest.TestCase):
                 self.assertEqual(messages[1]['content'], answer)
                 records = [json.loads(line) for line in log_path.read_text().splitlines()]
                 self.assertEqual(len(records), 1)
-                self.assertEqual(records[0]['prompt'], '### Instruction\nHello\n\n### Response\n')
+                self.assertEqual(records[0]['prompt'], format_prompt([('user', 'Hello')]))
                 self.assertEqual(records[0]['response'], answer)
                 self.assertTrue(records[0]['complete'])
                 self.assertEqual(records[0]['model'], str(root / 'second.pt'))

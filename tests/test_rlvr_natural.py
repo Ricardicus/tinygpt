@@ -2,13 +2,31 @@ from pathlib import Path
 import random
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from other.generate_rlvr_dataset import generate, question
+from other.generate_rlvr_dataset import generate, main, question
 from other.rlvr_natural import naturalize
 from rlvr import prompt_for, read_questions, reward
 
 
 class NaturalRLVRTests(unittest.TestCase):
+    @patch("other.generate_rlvr_dataset.generate")
+    def test_cli_defaults(self, generate_mock):
+        for args, folder, natural in [
+            ([], "rlvr-expanded-knowledge-natural", True),
+            (["--natural"], "rlvr-expanded-knowledge-natural", True),
+            (["--expanded", "--knowledge"], "rlvr-expanded-knowledge-natural", True),
+            (["--facts-only"], "rlvr-facts-natural", True),
+            (["--no-natural"], "rlvr", False),
+            (["--expanded", "--no-natural"], "rlvr-expanded", False),
+            (["--train", "500"], "rlvr", False),
+        ]:
+            with self.subTest(args=args):
+                main(args)
+                options = generate_mock.call_args.kwargs
+                self.assertEqual(options["output"], Path("datasets") / folder)
+                self.assertEqual(options["natural"], natural)
+
     def test_sentences_are_checked_in_full(self):
         original = question("geography", "What is the capital of Norway? Reply only with the city name.", "Oslo")
         row, = naturalize([original], random.Random(42))

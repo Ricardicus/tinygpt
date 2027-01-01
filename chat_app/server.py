@@ -21,14 +21,19 @@ from tinygpt import MOE_DEFAULTS, TinyGPT, generate_token_ids
 
 def format_prompt(messages):
     history = messages[:-1]
-    instruction = messages[-1][1]
+    question = messages[-1][1]
+    context = ""
     if history:
         conversation = '\n\n'.join(
-            f'Question: {question}\nAnswer: {answer}'
-            for (_, question), (_, answer) in zip(history[::2], history[1::2])
+            f'Question: {past_question}\nAnswer: {answer}'
+            for (_, past_question), (_, answer) in zip(history[::2], history[1::2])
         )
-        return f'### Context\n{conversation}\n\n### Instruction\n{instruction}\n\n### Response\n'
-    return f'### Instruction\n{instruction}\n\n### Response\n'
+        context = f'### Context\n{conversation}\n\n'
+    return (
+        f"{context}### Instruction\n"
+        "You are a friendly, helpful assistant. Answer each part of the user's question clearly.\n\n"
+        f"{question}\n\n### Response\n"
+    )
 
 
 def prompt_window(messages, tokenizer, limit):

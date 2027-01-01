@@ -505,27 +505,32 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
     return metadata
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description=__doc__ + " Defaults to --expanded --knowledge --natural.")
     parser.add_argument("--output", type=Path, help="Output directory (default depends on dataset mode)")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--expanded", action="store_true",
                        help="Expand the factual splits with answer checks, paired questions, math, units and reading.")
     modes.add_argument("--facts-only", action="store_true",
                         help="Use fixed factual questions only, interleaved by topic.")
-    parser.add_argument("--natural", action="store_true",
+    parser.add_argument("--natural", action=argparse.BooleanOptionalAction, default=None,
                         help="Vary questions, score complete sentences and add paired questions. "
-                             "Used alone, includes --expanded and --knowledge.")
+                             "Enabled by default except with custom synthetic counts. "
+                             "Use --no-natural for the original datasets.")
     parser.add_argument("--knowledge", action="store_true",
                         help="Use the offline source-linked fact bank alone or add it to --expanded or --facts-only.")
     parser.add_argument("--seed", type=int, default=42)
     for split, default in (("train", 100000), ("validation", 1000), ("test", 1000)):
         parser.add_argument(f"--{split}", type=int, default=argparse.SUPPRESS,
                             help=f"Synthetic {split} questions, plus fixed factual questions (default {default})")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    custom_counts = any(hasattr(args, s) for s in ("train", "validation", "test"))
+    if args.natural is None:
+        args.natural = not custom_counts
     if args.natural and not (args.facts_only or args.expanded or args.knowledge):
         args.expanded = args.knowledge = True
-    if (args.facts_only or args.expanded or args.knowledge) and any(hasattr(args, s) for s in ("train", "validation", "test")):
+    if custom_counts and (args.facts_only or args.expanded or args.knowledge):
         parser.error("These modes use fixed split sizes. Omit synthetic question counts.")
     if args.output is None:
         name = "rlvr-expanded" if args.expanded else "rlvr-facts" if args.facts_only else "rlvr"
