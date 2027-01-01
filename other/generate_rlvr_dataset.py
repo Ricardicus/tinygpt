@@ -88,6 +88,13 @@ Hafnium Tantalum Tungsten Rhenium Osmium Iridium Platinum Gold Mercury Thallium 
 Bismuth Polonium Astatine Radon Francium Radium Actinium Thorium Protactinium Uranium""".split()
 
 
+# Symbols in atomic-number order from the same NIST table as ELEMENTS.
+SYMBOLS = """H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni
+Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba
+La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po
+At Rn Fr Ra Ac Th Pa U""".split()
+
+
 def question(task, instruction, answer, verifier="exact", context=""):
     return dict(task=task, context=context, instruction=instruction,
                 answers=[str(answer)], verifier=verifier)
@@ -228,7 +235,124 @@ def interleave_tasks(rows):
         rows.extend(group.pop() for group in groups.values() if group)
 
 
-def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_only=False):
+def fact_variants(rows, rng):
+    """Derive questions only from facts already assigned to this split."""
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["task"], []).append(row)
+    for task, group in groups.items():
+        rng.shuffle(group)
+        for i, row in enumerate(group):
+            query = row["instruction"].split("? Reply only")[0] + "?"
+            answers = row["answers"]
+            if task == "chemistry":
+                element = query.removeprefix("What is the atomic number of ")[:-1]
+                reverse = question("elements", f"Which element has atomic number {answers[0]}? "
+                                   "Reply only with the element name.", element)
+                aliases = {"aluminum": "aluminium", "cesium": "caesium", "sulfur": "sulphur"}
+                if element in aliases:
+                    reverse["answers"].append(aliases[element])
+                yield reverse
+                symbol = SYMBOLS[int(answers[0]) - 1]
+                yield question("symbols", f"What is the chemical symbol for {element}? "
+                               "Use standard capitalization. Reply only with the symbol.", symbol, "literal")
+                yield dict(reverse, instruction=f"Which element has the symbol {symbol}? "
+                           "Reply only with the element name.")
+            elif task == "geography":
+                country = query.removeprefix("What is the capital of ")[:-1]
+                reverse = question("countries", f"Which country is {answers[0]} the capital of? "
+                                   "Reply only with the country name.", country.removeprefix("the "))
+                if country.startswith("the "):
+                    reverse["answers"].append(country)
+                yield reverse
+
+            # Both labels occur for every question. Use plausible distractors
+            # from the same domain and exclude aliases and repeated dates.
+            alternatives = [r for r in group if not set(answers).intersection(r["answers"])]
+            other = rng.choice(alternatives)
+            for candidate, label in [(answers[0], "Yes"), (other["answers"][0], "No")]:
+                yield question("fact_check", f"{query} Is the proposed answer '{candidate}' correct? "
+                               "Reply only Yes or No.", label)
+
+            # Use two distinct facts. Accept aliases but require both answers in order.
+            if i % 2 == 0:
+                second = other["instruction"].split("? Reply only")[0] + "?"
+                pair = question("two_part", f"{query} {second} Reply with both answers in order, "
+                                "separated by a semicolon.", "")
+                pair["answers"] = [a + sep + b for a in answers for b in other["answers"]
+                                   for sep in ("; ", ";")]
+                yield pair
+
+
+def premise_pair(rng):
+    # Ask about both a participant and a nonparticipant in the same scene.
+    # A name alone should never predict which answer is correct.
+    people = rng.sample(NAMES, 4)
+    medals = ["gold", "silver", "bronze"]
+    context = (f"In the race, {people[0]} won gold, {people[1]} won silver, "
+               f"and {people[2]} won bronze. {people[3]} watched from the stands and did not compete.")
+    winner = rng.randrange(3)
+    for index, answer in [(winner, medals[winner]), (3, "None")]:
+        yield question("premise", f"Which medal did {people[index]} win? Use only the context. "
+                       "Reply with the medal or None if they did not win one.", answer, context=context)
+
+
+def expanded_splits(splits, seed):
+    rng = random.Random(seed)
+    # Sample without replacement from canonical operands. Swapping the
+    # operands of a commutative operation cannot create a held-out example.
+    calculations = []
+    for op, limit in [("+", 24), ("-", 24), ("*", 15)]:
+        group = []
+        for a in range(1, limit + 1):
+            for b in range(1, a + 1):
+                result = {"+": a + b, "-": a - b, "*": a * b}[op]
+                group.append(question("arithmetic", f"What is {a} {op} {b}? Reply only with the integer.",
+                                      result, "integer"))
+        rng.shuffle(group)
+        calculations.append(group)
+    conversions = []
+    for source, target, scale in [
+        ("minutes", "seconds", 60), ("hours", "minutes", 60), ("days", "hours", 24),
+        ("weeks", "days", 7), ("meters", "centimeters", 100), ("kilometers", "meters", 1000),
+        ("liters", "milliliters", 1000), ("kilograms", "grams", 1000),
+    ]:
+        for amount in range(2, 32):
+            conversions.append(question("units", f"How many {target} are in {amount} {source}? "
+                                        "Reply only with the integer.", amount * scale, "integer"))
+    rng.shuffle(conversions)
+    contexts = set()
+    for split in ("validation", "test", "train"):
+        rows = splits[split]
+        variants = list(fact_variants(rows, rng))
+        rows.extend(variants)
+        for _ in range(80 if split == "train" else 8):
+            while True:
+                pair = list(premise_pair(rng))
+                scene = pair[0]["context"]
+                if scene not in contexts:
+                    contexts.add(scene)
+                    rows.extend(pair)
+                    break
+        for pool in [*calculations, conversions]:
+            count = len(pool) if split == "train" else 10
+            rows.extend(pool.pop() for _ in range(count))
+
+        # Balance missing and answerable contexts. Keep an entire scene in
+        # one split even if the order of its sentences changes.
+        remaining = dict.fromkeys(("reading", "unanswerable"), 160 if split == "train" else 16)
+        while any(remaining.values()):
+            key, row = reading(rng)
+            if key in contexts or not remaining[row["task"]]:
+                continue
+            contexts.add(key)
+            remaining[row["task"]] -= 1
+            rows.append(row)
+
+
+def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_only=False, expanded=False):
+    if facts_only and expanded:
+        raise ValueError("Choose only one fixed dataset mode")
     output = Path(output)
     if min(train, validation, test) < 1 or train + validation + test > 1000000:
         raise ValueError("Use positive synthetic counts totalling at most 1,000,000")
@@ -237,13 +361,17 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
     # Partition legacy facts first to preserve the original mixed dataset's split assignments.
     split_facts(facts(), splits, rng, 0.2)
     counts = {"validation": validation, "test": test, "train": train}
-    if facts_only:
+    if facts_only or expanded:
         split_facts(additional_facts(), splits, rng, 0.3)
         counts = dict.fromkeys(counts, 0)
+    if expanded:
+        expanded_splits(splits, seed)
+    prefix = "expanded-" if expanded else "facts-" if facts_only else ""
     if output.exists():
         try:
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
-            if manifest.get("facts_only", False) != facts_only:
+            if (manifest.get("facts_only", False) != facts_only
+                    or manifest.get("expanded", False) != expanded):
                 raise ValueError("different dataset mode")
             if manifest["seed"] != seed:
                 raise ValueError("different seed")
@@ -267,6 +395,8 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
     metadata = {"seed": seed, "splits": {}}
     if facts_only:
         metadata["facts_only"] = True
+    if expanded:
+        metadata["expanded"] = True
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         # Keep held-out files fixed when scaling up the training split.
@@ -282,11 +412,10 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
                         break
                 rows.append(row)
             rng.shuffle(rows)
-            if facts_only:
+            if facts_only or expanded:
                 interleave_tasks(rows)
             with (Path(tmp) / f"{split}.jsonl").open("w", encoding="utf-8") as out:
                 for index, row in enumerate(rows):
-                    prefix = "facts-" if facts_only else ""
                     row["id"] = f"{prefix}{split}-{index:07d}"
                     if not reward(row, row["answers"][0]):
                         raise ValueError(f"Invalid answer key for {row['id']}")
@@ -301,18 +430,22 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, help="Defaults to datasets/rlvr or datasets/rlvr-facts")
-    parser.add_argument("--facts-only", action="store_true",
+    parser.add_argument("--output", type=Path, help="Output directory (default depends on dataset mode)")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--expanded", action="store_true",
+                       help="Expand the factual splits with answer checks, paired questions, math, units and reading.")
+    modes.add_argument("--facts-only", action="store_true",
                         help="Use fixed factual questions only, interleaved by topic.")
     parser.add_argument("--seed", type=int, default=42)
     for split, default in (("train", 100000), ("validation", 1000), ("test", 1000)):
         parser.add_argument(f"--{split}", type=int, default=argparse.SUPPRESS,
                             help=f"Synthetic {split} questions, plus fixed factual questions (default {default})")
     args = parser.parse_args()
-    if args.facts_only and any(hasattr(args, s) for s in ("train", "validation", "test")):
-        parser.error("--facts-only uses fixed split sizes. Omit synthetic question counts.")
+    if (args.facts_only or args.expanded) and any(hasattr(args, s) for s in ("train", "validation", "test")):
+        parser.error("These modes use fixed split sizes. Omit synthetic question counts.")
     if args.output is None:
-        args.output = Path("datasets/rlvr-facts" if args.facts_only else "datasets/rlvr")
+        name = "rlvr-expanded" if args.expanded else "rlvr-facts" if args.facts_only else "rlvr"
+        args.output = Path("datasets") / name
     try:
         generate(**vars(args))
     except (ValueError, OSError) as exc:

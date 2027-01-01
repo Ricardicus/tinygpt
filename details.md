@@ -360,6 +360,20 @@ python other/benchmark_rlvr.py --model "$SFT_MODEL" --tokenizer "$TOKENIZER" \
 
 This creates a separate directory with 226 training, 107 validation and 81 test questions. Each split cycles through topics until each topic runs out. With the same seed, questions shared with the mixed dataset retain their split. Add `--task geography --task history` to benchmark those two topics alone. The fixed factual set does not use synthetic count options.
 
+### Expanded RLVR training
+
+Run this on the training machine to create a separate collection.
+
+```bash
+python other/generate_rlvr_dataset.py --expanded
+```
+
+With the default seed 42, `datasets/rlvr-expanded/` contains 2,399 training, 559 validation and 456 test questions. It retains the original facts in their existing splits. Each fact gets a correct and incorrect candidate to judge. Paired questions require both answers in order, separated by a semicolon. Geography adds reverse lookups. Chemistry adds element names and case-sensitive symbols from the [NIST element table](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html). Variations of the same fact stay together, so question counts exceed the number of independent facts.
+
+The remaining tasks cover small integer calculations, unit conversions, reading with missing information and checking a question's premise against a race result. `Unknown` means the passage lacks the requested information. `None` means the passage explicitly establishes that the person won no medal. These tasks use the existing short-answer verifiers.
+
+In the training example below, use `--data datasets/rlvr-expanded/train.jsonl` and `--validation-data datasets/rlvr-expanded/validation.jsonl`. A first pass with `--epochs 1 --validation-every-steps 0` validates at epoch end. At batch size 2 that is 1,200 rollout batches. Only batches with mixed rewards produce updates. Check per-task mixed rates in the rollout log before spending more compute. For comparisons with the December run, keep seed 42 and score both checkpoints on the original `datasets/rlvr-facts/test.jsonl` separately. The expanded test includes these same facts.
+
 ### Check an SFT model before RL
 
 Set `SFT_MODEL` and `TOKENIZER` to the checkpoint and matching tokenizer paths. Try a short validation run first.

@@ -64,6 +64,52 @@ class RLVRTests(unittest.TestCase):
                     if row["task"] in tasks:
                         self.assertIn(prompt_for(row), prompts)
 
+    def test_expanded_splits(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "expanded"
+            original = Path(d) / "original"
+            generate(original, facts_only=True)
+            manifest = generate(root, expanded=True)
+            self.assertEqual(generate(root, expanded=True), manifest)
+            with self.assertRaisesRegex(FileExistsError, "mode"):
+                generate(root, facts_only=True)
+            seen, contexts = set(), set()
+            for split in ("train", "validation", "test"):
+                file = root / f"{split}.jsonl"
+                rows = list(read_questions(file))
+                prompts = {prompt_for(r) for r in rows}
+                self.assertEqual(len(prompts), len(rows))
+                self.assertTrue(seen.isdisjoint(prompts))
+                seen.update(prompts)
+                scenes = {r["context"] for r in rows if r["context"]}
+                self.assertTrue(contexts.isdisjoint(scenes))
+                contexts.update(scenes)
+                sources = list(read_questions(original / file.name))
+                self.assertTrue(set(map(prompt_for, sources)) <= prompts)
+                queries = {r["instruction"].split("? Reply only")[0] for r in sources}
+                checks = Counter()
+                for r in rows:
+                    task, answer = r["task"], r["answers"][0]
+                    self.assertFalse(reward(r, ""))
+                    if task == "fact_check":
+                        self.assertIn(r["instruction"].split("? Is the proposed")[0], queries)
+                        checks[answer] += 1
+                    elif task == "two_part":
+                        first, second, _ = r["instruction"].split("? ")
+                        self.assertIn(first, queries)
+                        self.assertIn(second, queries)
+                        self.assertFalse(reward(r, answer.split(";")[0]))
+                    elif task == "symbols":
+                        self.assertFalse(reward(r, answer.swapcase()))
+                    elif task == "premise":
+                        person = r["instruction"].split()[3]
+                        phrase = "watched" if answer == "None" else "won " + answer
+                        self.assertIn(person + " " + phrase, r["context"])
+                self.assertEqual(checks, {"Yes": len(sources), "No": len(sources)})
+                counts = manifest["splits"][split]
+                self.assertEqual(counts["reading"], counts["unanswerable"])
+                self.assertEqual(len(counts), 14)
+
     def test_existing_dataset(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "rlvr"
