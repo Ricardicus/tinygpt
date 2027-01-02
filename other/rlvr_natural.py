@@ -6,6 +6,36 @@ import re
 # @ is the subject. {} is filled only by the verifier, never in the prompt.
 # The last entry is a joint question about two subjects, in the specified order.
 TEMPLATES = {
+    **{task: (
+        ["What do we call @?", "What's the name for @?", "Can you name @?",
+         "What term describes @?", "I'm looking for the term for @. What is it?"],
+        ["@ is called {}", "@ is known as {}", "The term is {}", "The term for @ is {}",
+         "The name is {}", "It's called {}", "This is called {}", "That's called {}"],
+        "Give the names for @ and for #, in that order.")
+        for task in ("life_science", "earth_science", "physical_science", "space", "everyday")},
+    "measurement": (
+        ["What instrument measures @?", "How would you measure @? Name the instrument.",
+         "Which device would you use to measure @?"],
+        ["{} measures @", "You can use {} to measure @", "I'd use {}", "You can use {}"],
+        "Which instruments measure @ and #, respectively?"),
+    **{task: (
+        [f"Which {item} would you use to @?", "I need to @. What should I use?",
+         "What would help me @?", f"Can you name a {item} used to @?"],
+        ["You can use {}", "Use {}", "I'd use {}", "You should use {}", "You could use {}",
+         "I would use {}", "You can use {} to @", "{} is used to @"],
+        "What would you use to @, and what would you use to #? Answer in order.")
+        for task, item in (("tools", "tool"), ("kitchen", "kitchen item"))},
+    "occupations": (
+        ["What do you call someone who @?", "What's the job title of someone who @?",
+         "Which professional @?"],
+        ["Someone who @ is called {}", "Someone who @ is {}", "{} @", "That would be {}"],
+        "Name the two jobs in order. Who @? Who #?"),
+    "young_animals": (
+        ["What do you call the young of @?", "What's the name for the offspring of @?",
+         "What is the young of @ called?"],
+        ["The young of @ is called {}", "The offspring of @ is called {}", "It's called {}",
+         "The young of @ is {}", "The offspring of @ is {}"],
+        "What are the young of @ and # called, respectively?"),
     "city": (
         ["Which country is @ in?", "Where is @? I'm looking for the country.",
          "If I visited the city of @, which country would I be in?",
@@ -146,8 +176,11 @@ def _other(row, rng):
         return _sentence(row, prompt, forms)
     if task in ("reading", "unanswerable", "premise"):
         row = dict(row, context=row["context"].replace("as a artist", "as an artist"))
-        query = rng.choice([query, "Based on the passage, " + query[0].lower() + query[1:],
-                            "From the information given, " + query[0].lower() + query[1:]])
+        # Matched scenes use identical wording regardless of answerability.
+        if task == "premise":
+            query = rng.choice([query, "Based on the passage, " + query[0].lower() + query[1:]])
+        else:
+            query += " If the passage doesn't say, answer Unknown."
         if task == "premise":
             name = row["instruction"].split()[3]
             forms = ([name + " did not compete", name + " did not win a medal"] if row["answers"] == ["None"]

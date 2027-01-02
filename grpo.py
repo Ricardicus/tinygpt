@@ -1,5 +1,6 @@
 """Online GRPO for TinyGPT with binary, locally verified rewards."""
 import argparse
+from collections import Counter
 from contextlib import nullcontext
 import copy
 import csv
@@ -15,6 +16,7 @@ import torch
 from bpe import BPE
 from rlvr import prompt_for, read_questions, reward
 from tinygpt import TinyGPT, generate_token_ids
+from rlvr_selection import QuestionSelector, SELECTION_COLUMNS, STATES
 
 
 def add_parser(commands, device, handler):
@@ -33,6 +35,14 @@ def add_parser(commands, device, handler):
     parser.add_argument("--device", default=device, help="PyTorch device")
     parser.add_argument("--seed", type=int, default=42, help="Shuffle and sampling seed")
     parser.add_argument("--epochs", type=int, default=3, help="Passes over training questions")
+    parser.add_argument("--adaptive-questions", action="store_true",
+                        help="Prioritize mixed reward groups after each epoch and rotate uniform groups.")
+    parser.add_argument("--questions-per-epoch", type=int,
+                        help="Maximum distinct training prompts per adaptive epoch.")
+    parser.add_argument("--exploration-fraction", type=float, default=0.15,
+                        help="Fraction of uniform groups to recheck, also reserves exploration under a cap.")
+    parser.add_argument("--question-history", type=Path,
+                        help="Initialize adaptive selection from a training benchmark or rollout JSONL.")
     parser.add_argument("--batch-size", type=int, default=2, help="Questions per rollout batch")
     parser.add_argument("--group-size", type=int, default=8, help="Sampled responses per question")
     parser.add_argument("--max-new-tokens", type=int, default=64, help="Generation budget including stop tokens")
@@ -166,6 +176,14 @@ def train(args, save_checkpoint, prepare_progress_log):
     paths = [args.output, progress, args.base_model, args.tokenizer, args.data, args.validation_data]
     if args.log_rollouts:
         paths.append(args.log_rollouts)
+    if not args.adaptive_questions and (args.questions_per_epoch is not None
+                                        or args.question_history or args.exploration_fraction != 0.15):
+        raise ValueError("Question selection options require --adaptive-questions")
+    selection_path = Path(str(args.output) + ".selection.csv")
+    if args.adaptive_questions:
+        paths.append(selection_path)
+    if args.question_history:
+        paths.append(args.question_history)
     if len({path.resolve() for path in paths}) != len(paths) or args.output.exists():
         raise ValueError("Use distinct paths and a new --output checkpoint")
     training = list(read_questions(args.data))
@@ -175,15 +193,24 @@ def train(args, save_checkpoint, prepare_progress_log):
     if set(map(prompt_for, training)).intersection(map(prompt_for, validation)):
         raise ValueError("Training and validation prompts overlap")
 
+    selector = None
+    if args.adaptive_questions:
+        selector = QuestionSelector(training, limit=args.questions_per_epoch,
+                                    exploration=args.exploration_fraction)
+        if args.question_history:
+            matched = selector.load_history(args.question_history)
+            print(f"Loaded question history for {matched:,}/{len(training):,} training prompts.")
+        print(f"Adaptive selection: up to {selector.limit:,} questions per epoch, "
+              f"{selector.exploration:.1%} exploration. Summary: {selection_path}", flush=True)
+
     model, tokenizer, marker = load_policy(args)
     reference = copy.deepcopy(model).requires_grad_(False) if args.kl_beta else None
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0)
     rng = random.Random(args.seed)
     torch.manual_seed(args.seed)
-    steps = math.ceil(len(training) / args.batch_size)
     print(f"GRPO from {args.base_model} | {sum(p.numel() for p in model.parameters()):,} parameters | "
           f"context {model.context_length} | device {args.device} | LR {args.lr:g} | KL beta {args.kl_beta:g}")
-    print(f"{len(training):,} questions, {steps:,} batches per epoch, {args.group_size} samples per question, "
+    print(f"{len(training):,} training questions, {args.group_size} samples per question, "
           f"{len(validation):,} validation questions. Progress: {progress}", flush=True)
 
     columns = ["epoch", "step", "epoch_percent", "optimizer_steps", "loss", "grad_norm", "lr",
@@ -192,17 +219,30 @@ def train(args, save_checkpoint, prepare_progress_log):
     prepare_progress_log(progress, columns)
     if args.log_rollouts:
         args.log_rollouts.parent.mkdir(parents=True, exist_ok=True)
+    if selector:
+        selection_path.parent.mkdir(parents=True, exist_ok=True)
+        prepare_progress_log(selection_path, SELECTION_COLUMNS)
     step = updates = 0
     with progress.open("a", newline="") as output, (
         args.log_rollouts.open("a", encoding="utf-8") if args.log_rollouts else nullcontext()
     ) as log:
         writer = csv.writer(output)
         for epoch in range(1, args.epochs + 1):
-            rng.shuffle(training)
+            if selector:
+                epoch_rows, available, selected = selector.select(rng, epoch)
+                observed = Counter()
+                initial_updates = updates
+                breakdown = ", ".join(f"{s} {selected[s]:,}/{available[s]:,}" for s in STATES)
+                print(f"Epoch {epoch} selected/available: {breakdown}", flush=True)
+            else:
+                rng.shuffle(training)
+                epoch_rows = training
+            steps = math.ceil(len(epoch_rows) / args.batch_size)
+            print(f"Epoch {epoch}: {len(epoch_rows):,} questions, {steps:,} rollout batches", flush=True)
             for batch in range(1, steps + 1):
                 step += 1
                 offset = (batch - 1) * args.batch_size
-                questions = training[offset:offset + args.batch_size]
+                questions = epoch_rows[offset:offset + args.batch_size]
                 mixed = []
                 hits = successes = tokens = 0
                 entropy = 0.0
@@ -212,12 +252,19 @@ def train(args, save_checkpoint, prepare_progress_log):
                     if normalize(group):
                         mixed.extend(group)
                     scores = [r.score for r in group]
+                    selection_info = {}
+                    if selector:
+                        prompt = prompt_for(row)
+                        previous = selector.state[prompt]
+                        selector.observe(prompt, scores, epoch)
+                        observed[selector.state[prompt]] += 1
+                        selection_info = {"previous_group": previous, "observed_group": selector.state[prompt]}
                     successes += sum(scores)
                     hits += any(scores)
                     tokens += sum(len(r.tokens) for r in group)
                     entropy += sum(r.entropy for r in group)
                     if log:
-                        print(json.dumps({**row, "epoch": epoch, "step": step, "rewards": scores,
+                        print(json.dumps({**row, **selection_info, "epoch": epoch, "step": step, "rewards": scores,
                                           "responses": [r.response for r in group],
                                           "advantages": [r.advantage for r in group]}), file=log, flush=True)
                 speed = tokens / max(time.perf_counter() - start, 1e-9)
@@ -245,5 +292,14 @@ def train(args, save_checkpoint, prepare_progress_log):
                                     loss if loss is not None else 0.0, updates, 0 if end else batch,
                                     response_end_marker=marker)
                     print(f"Saved {args.output}", flush=True)
+            if selector:
+                with selection_path.open("a", newline="") as summary:
+                    csv.writer(summary).writerow([
+                        epoch, len(epoch_rows), steps, updates - initial_updates,
+                        *(available[s] for s in STATES), *(selected[s] for s in STATES),
+                        *(observed[s] for s in STATES[1:])])
+                print(f"Epoch {epoch} observed: mixed {observed['mixed']:,}/{len(epoch_rows):,} "
+                      f"({observed['mixed']/len(epoch_rows):.1%}), all right {observed['all_right']:,}, "
+                      f"all wrong {observed['all_wrong']:,}", flush=True)
     if not updates:
         print("No mixed reward groups. Weights are unchanged.", flush=True)

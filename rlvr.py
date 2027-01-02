@@ -16,11 +16,87 @@ def _normalize(text):
     return " ".join(text.split()).rstrip(".!。！")
 
 
+# Expand only known claims, including forms in previously generated JSONL files.
+# These patterns also apply to each half of a paired question.
+_CLAIMS = (
+    ('{} wrote @', ('{} wrote the book @', 'The author of @ is {}',
+                    'The author of the book @ is {}', 'The book @ was written by {}',
+                    '{} is the author of @', '@ is written by {}')),
+    ('{} painted @', ('The painting @ was painted by {}', 'The artist behind @ is {}',
+                      '{} is the artist who painted @')),
+    ('{} directed @', ('{} directed the film @', 'The director of @ is {}',
+                       'The film @ was directed by {}')),
+    ('{} developed @', ('The developer of @ is {}', 'The developer of @ was {}')),
+    ('{} designed @', ('The designer of @ is {}', '@ was designed by {}')),
+    ('@ is located in {}', ('@ is a city in {}', 'The city of @ is located in {}',
+                            '@ is situated in {}')),
+    ('The capital of @ is {}', ("@'s capital city is {}", 'The capital of @ is the city of {}',
+                                '{} serves as the capital of @')),
+    ('The atomic number of @ is {}', ("@'s atomic number is {}", '@ has an atomic number of {}')),
+    ('@ won the Nobel Prize in {}', ('@ was awarded the Nobel Prize in {}',)),
+    ('@ is in the constellation {}', ('The star @ is in the constellation {}',)),
+    ('@ is the symbol for {}', ('The chemical symbol @ stands for {}',)),
+    ('@ has atomic number {}', ('The element @ has atomic number {}',)),
+    ('The @ took place in {}', ('The @ was in {}',)),
+)
+
+_PAST = {
+    "capture": "captured", "seal": "sealed", "begin": "began", "conquer": "conquered",
+    "reach": "reached", "write": "wrote", "sail": "sailed", "occur": "occurred",
+    "create": "created", "purchase": "purchased", "declare": "declared", "invade": "invaded",
+    "take": "took", "ascend": "ascended", "publish": "published", "open": "opened",
+    "federate": "federated", "make": "made", "sink": "sank", "attack": "attacked",
+    "end": "ended", "gain": "gained", "launch": "launched", "become": "became",
+    "land": "landed", "resign": "resigned", "fall": "fell", "overthrow": "overthrew",
+    "enter": "entered", "return": "returned",
+}
+_PASSIVE = set("admitted crowned executed founded signed adopted stormed assassinated proclaimed "
+               "completed held reunified dissolved".split())
+
+
+def _history_forms(instruction):
+    # Convert the question to a claim while retaining the event and qualifiers.
+    match = re.fullmatch(r"(?:I need the year for a timeline\. )?(?:In what|What) year (did|was|were) (.+)\?",
+                         instruction)
+    if not match:
+        return
+    auxiliary, event = match.groups()
+    if event.endswith(" admitted as a US state"):
+        state = event.removesuffix(" admitted as a US state")
+        for phrase in ("became a US state", "was admitted to the Union", "became a state",
+                       "was admitted as a state"):
+            yield f"{state} {phrase} in {{}}"
+    words = event.split()
+    for i, word in enumerate(words):
+        if auxiliary == "did" and word in _PAST:
+            words[i] = _PAST[word]
+        elif auxiliary != "did" and word in _PASSIVE:
+            words.insert(i, auxiliary)
+        else:
+            continue
+        yield " ".join(words) + " in {}"
+        return
+
+
+def _verified_forms(part):
+    yield from ("{}", "It is {}", "It's {}", "The answer is {}")
+    if part.get("task") == "history":
+        yield from _history_forms(part["instruction"])
+    for form in part["forms"]:
+        yield form
+        for pattern, alternatives in _CLAIMS:
+            prefix, suffix = pattern.split("@")
+            if form.startswith(prefix) and form.endswith(suffix):
+                subject = form.removeprefix(prefix).removesuffix(suffix)
+                for alternative in alternatives:
+                    yield alternative.replace("@", subject)
+
+
 def _responses(part):
     # Templates come from the question generator. Only the exact subject
     # and answer are allowed. No free text before or after a matched claim.
-    for answer in part["answers"]:
-        for form in ("{}", "It is {}", "It's {}", "The answer is {}", *part["forms"]):
+    for form in _verified_forms(part):
+        for answer in part["answers"]:
             yield _normalize(form.replace("{}", answer))
 
 

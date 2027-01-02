@@ -13,6 +13,7 @@ import unicodedata
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rlvr import read_questions, reward
 from other.rlvr_natural import naturalize
+from other.rlvr_dialogues import add_dialogues
 
 # Small offline fact tables. Each subject stays in just one split.
 # https://www.nationsonline.org/oneworld/capitals_europe.htm
@@ -145,31 +146,45 @@ def logic(rng):
                                   names[0 if target == "oldest" else -1], context=" ".join(clues))
 
 
-def reading(rng):
-    people = rng.sample(NAMES, 3)
-    cities = rng.sample(CITIES, 3)
-    jobs = rng.sample(JOBS, 3)
-    missing, other, distractor = rng.sample(range(3), 3)
+def reading_pair(rng):
+    """Swap who has the requested fact without changing name counts or sentence positions."""
+    target, other, witness = rng.sample(NAMES, 3)
+    city, second_city = rng.sample(CITIES, 2)
+    job, second_job = rng.sample(JOBS, 2)
+
+    def home(person, place):
+        return f"{person} lives in {place}."
+
+    def work(person, role):
+        article = "an" if role == "artist" else "a"
+        return f"{person} works as {article} {role}."
+
     ask_job = rng.choice([True, False])
-    sentences = []
-    for i, person in enumerate(people):
-        facts = [f"{person} lives in {cities[i]}.", f"{person} works as a {jobs[i]}."]
-        if i == missing:
-            facts.pop(int(ask_job))
-        elif i == distractor:
-            facts.pop(int(not ask_job))
-        sentences.extend(facts)
-    rng.shuffle(sentences)
-    target = rng.choice([missing, other])
-    if ask_job:
-        query, answer = f"What is {people[target]}'s job?", jobs[target]
-    else:
-        query, answer = f"In which city does {people[target]} live?", cities[target]
-    if target == missing:
-        answer = "Unknown"
-    task = "unanswerable" if target == missing else "reading"
-    instruction = query + " Use only the context. Reply with one word or Unknown if the answer is missing."
-    return tuple(sorted(sentences)), question(task, instruction, answer, context=" ".join(sentences))
+    query = f"What is {target}'s job?" if ask_job else f"In which city does {target} live?"
+    query += " Use only the context. Reply with one word or Unknown if the answer is missing."
+    extra = [home(witness, second_city), work(witness, second_job)]
+    hobbies = rng.sample(["hiking", "chess", "swimming", "music", "painting", "cycling"], 3)
+    for name in (target, other, witness):
+        if rng.choice([True, False]):
+            extra.append(f"{name} enjoys {hobbies.pop()}.")
+    if rng.choice([True, False]):
+        extra.append(f"{target} has a {rng.choice(['dog', 'cat', 'rabbit'])}.")
+    order = list(range(len(extra) + 2))
+    rng.shuffle(order)
+    pair = []
+    for known in (True, False):
+        facts = ([work(target, job), home(other, city)] if known == ask_job
+                 else [home(target, city), work(other, job)])
+        facts.extend(extra)
+        passage = " ".join(facts[i] for i in order)
+        answer = (job if ask_job else city) if known else "Unknown"
+        pair.append(question("reading" if known else "unanswerable", query, answer, context=passage))
+    return pair
+
+
+def reading(rng):
+    row = rng.choice(reading_pair(rng))
+    return tuple(sorted(row["context"].rstrip(".").split(". "))), row
 
 
 def instructions(rng):
@@ -220,6 +235,13 @@ KNOWLEDGE_PATH = Path(__file__).with_name("rlvr_knowledge.tsv")
 # Each row represents one subject and one relationship. Source IDs remain
 # available in the JSONL for audits, never in the prompt given to the model.
 KNOWLEDGE_PROMPTS = {
+    **{task: (task, "What is the term for {}?") for task in
+       ("life_science", "earth_science", "physical_science", "space", "everyday")},
+    "measurement": ("measurement", "What instrument measures {}?"),
+    "tools": ("tools", "What tool would you use to {}?"),
+    "kitchen": ("kitchen", "What kitchen item would you use to {}?"),
+    "occupations": ("occupations", "What do you call someone who {}?"),
+    "young_animals": ("young_animals", "What do you call the young of {}?"),
     "film": ("general", "Who directed the film {}? Reply only with the name."),
     "game": ("general", "Who developed the video game {}? Reply only with the name."),
     "city": ("cities", "Which country is the city of {} in? Reply only with the country name."),
@@ -342,8 +364,10 @@ def premise_pair(rng):
     # A name alone should never predict which answer is correct.
     people = rng.sample(NAMES, 4)
     medals = ["gold", "silver", "bronze"]
-    context = (f"In the race, {people[0]} won gold, {people[1]} won silver, "
-               f"and {people[2]} won bronze. {people[3]} watched from the stands and did not compete.")
+    results = [f"{person} won {medal}." for person, medal in zip(people, medals)]
+    results.append(f"{people[3]} watched from the stands and did not compete.")
+    rng.shuffle(results)
+    context = "Race results. " + " ".join(results)
     winner = rng.randrange(3)
     for index, answer in [(winner, medals[winner]), (3, "None")]:
         yield question("premise", f"Which medal did {people[index]} win? Use only the context. "
@@ -393,14 +417,14 @@ def expanded_splits(splits, seed):
 
         # Balance missing and answerable contexts. Keep an entire scene in
         # one split even if the order of its sentences changes.
-        remaining = dict.fromkeys(("reading", "unanswerable"), 160 if split == "train" else 16)
-        while any(remaining.values()):
-            key, row = reading(rng)
-            if key in contexts or not remaining[row["task"]]:
-                continue
-            contexts.add(key)
-            remaining[row["task"]] -= 1
-            rows.append(row)
+        for _ in range(160 if split == "train" else 16):
+            while True:
+                pair = reading_pair(rng)
+                keys = {tuple(sorted(row["context"].rstrip(".").split(". "))) for row in pair}
+                if keys.isdisjoint(contexts):
+                    contexts.update(keys)
+                    rows.extend(pair)
+                    break
 
 
 def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_only=False, expanded=False,
@@ -437,6 +461,11 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
         prefix += "natural-"
         for split, rows in splits.items():
             splits[split] = naturalize(rows, random.Random(f"{seed}-{split}"))
+    if expanded and natural:
+        add_dialogues(splits, seed, NAMES, CITIES)
+    # Older reading datasets have the same counts but reveal the answerability
+    # label via name frequency. Never silently reuse those files.
+    context_version = 2 if expanded or not (facts_only or knowledge) else None
     if output.exists():
         try:
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
@@ -444,6 +473,8 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
                     or manifest.get("expanded", False) != expanded
                     or manifest.get("natural", False) != natural):
                 raise ValueError("different dataset mode")
+            if manifest.get("context_version") != context_version:
+                raise ValueError("different context version")
             if manifest.get("knowledge") != bank:
                 raise ValueError("different knowledge bank or dataset mode")
             if manifest["seed"] != seed:
@@ -466,6 +497,8 @@ def generate(output, train=100000, validation=1000, test=1000, seed=42, facts_on
     seen = set()
     builders = [arithmetic, logic, reading, reading, instructions, biology, physics]
     metadata = {"seed": seed, "splits": {}}
+    if context_version:
+        metadata["context_version"] = context_version
     if facts_only:
         metadata["facts_only"] = True
     if expanded:
@@ -511,7 +544,7 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, help="Output directory (default depends on dataset mode)")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--expanded", action="store_true",
-                       help="Expand the factual splits with answer checks, paired questions, math, units and reading.")
+                       help="Include answer checks, paired questions, math, units, reading and (in natural mode) chat history.")
     modes.add_argument("--facts-only", action="store_true",
                         help="Use fixed factual questions only, interleaved by topic.")
     parser.add_argument("--natural", action=argparse.BooleanOptionalAction, default=None,
@@ -519,7 +552,7 @@ def main(argv=None):
                              "Enabled by default except with custom synthetic counts. "
                              "Use --no-natural for the original datasets.")
     parser.add_argument("--knowledge", action="store_true",
-                        help="Use the offline source-linked fact bank alone or add it to --expanded or --facts-only.")
+                        help="Use the offline fact bank alone or add it to --expanded or --facts-only.")
     parser.add_argument("--seed", type=int, default=42)
     for split, default in (("train", 100000), ("validation", 1000), ("test", 1000)):
         parser.add_argument(f"--{split}", type=int, default=argparse.SUPPRESS,
@@ -538,6 +571,10 @@ def main(argv=None):
             name += "-knowledge"
         if args.natural:
             name += "-natural"
+        if args.knowledge:
+            name += "-v3"
+        elif args.expanded or not args.facts_only:
+            name += "-v2"
         args.output = Path("datasets") / name
     try:
         generate(**vars(args))

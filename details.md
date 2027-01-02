@@ -328,14 +328,14 @@ Build the English RLVR dataset offline from the repository root with Python 3.
 python other/generate_rlvr_dataset.py
 ```
 
-The default output is `datasets/rlvr-expanded-knowledge-natural/` with 10,580 training, 1,041 validation and 930 test questions. The bare command includes the expanded mix, the knowledge bank and conversational scoring. Generated datasets are ignored by Git. Run the same command on the training machine to recreate the splits. Running the same command again checks the seed, split sizes, task counts and answer keys, then reuses the files without rewriting them. For different settings or an incomplete dataset, choose a new destination.
+The default output is `datasets/rlvr-expanded-knowledge-natural-v3/` with 13,831 training, 1,351 validation and 1,242 test questions. The bare command includes the expanded mix, the knowledge bank and conversational scoring. Generated datasets are ignored by Git. Run the same command on the training machine to recreate the splits. Running the same command again checks the seed, split sizes, task counts and answer keys, then reuses the files without rewriting them. For different settings or an incomplete dataset, choose a new destination.
 
 ```bash
 python other/generate_rlvr_dataset.py --no-natural --output datasets/rlvr-small \
   --train 5000 --validation 500 --test 500 --seed 42
 ```
 
-Use `--no-natural` alone to generate the original synthetic mix in `datasets/rlvr/`. Custom split counts also select this mode automatically. The counts specify synthetic questions. The generator adds 91 factual training questions and 29 each for validation and test. The original synthetic defaults produce 100,091 rows in `train.jsonl`, 1,029 in `validation.jsonl` and 1,029 in `test.jsonl`. See `manifest.json` for the seed and task counts. Keep the seed and validation and test sizes fixed when increasing the training size. Use validation for development and reserve test for final comparisons.
+Use `--no-natural` alone to generate the synthetic mix in `datasets/rlvr-v2/`. Custom split counts also select this mode automatically. The counts specify synthetic questions. The generator adds 91 factual training questions and 29 each for validation and test. The original synthetic defaults produce 100,091 rows in `train.jsonl`, 1,029 in `validation.jsonl` and 1,029 in `test.jsonl`. See `manifest.json` for the seed and task counts. Keep the seed and validation and test sizes fixed when increasing the training size. Use validation for development and reserve test for final comparisons.
 
 Synthetic tasks cover arithmetic, age ordering, reading comprehension with missing information, sorting into JSON, DNA complements and constant-speed distance calculations. The small factual set draws on [European capitals](https://www.nationsonline.org/oneworld/capitals_europe.htm), [US statehood dates](https://www.50states.com/statehood.htm) and [NIST atomic numbers](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html). Categories share templates across splits. The generator keeps each fact and each generated problem in one split. Pretraining and earlier SFT corpora may already contain the facts.
 
@@ -368,36 +368,48 @@ Run this on the training machine to create a separate collection.
 python other/generate_rlvr_dataset.py --expanded --no-natural
 ```
 
-With the default seed 42, `datasets/rlvr-expanded/` contains 2,399 training, 559 validation and 456 test questions. It retains the original facts in their existing splits. Each fact gets a correct and incorrect candidate to judge. Paired questions require both answers in order, separated by a semicolon. Geography adds reverse lookups. Chemistry adds element names and case-sensitive symbols from the [NIST element table](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html). Variations of the same fact stay together, so question counts exceed the number of independent facts.
+With the default seed 42, `datasets/rlvr-expanded-v2/` contains 2,399 training, 559 validation and 456 test questions. It retains the original facts in their existing splits. Each fact gets a correct and incorrect candidate to judge. Paired questions require both answers in order, separated by a semicolon. Geography adds reverse lookups. Chemistry adds element names and case-sensitive symbols from the [NIST element table](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html). Variations of the same fact stay together, so question counts exceed the number of independent facts.
 
 The remaining tasks cover small integer calculations, unit conversions, reading with missing information and checking a question's premise against a race result. `Unknown` means the passage lacks the requested information. `None` means the passage explicitly establishes that the person won no medal. These tasks use the existing short-answer verifiers.
 
-In the training example below, use `--data datasets/rlvr-expanded/train.jsonl` and `--validation-data datasets/rlvr-expanded/validation.jsonl`. A first pass with `--epochs 1 --validation-every-steps 0` validates at epoch end. At batch size 2 that is 1,200 rollout batches. Only batches with mixed rewards produce updates. Check per-task mixed rates in the rollout log before spending more compute. For comparisons with the December run, keep seed 42 and score both checkpoints on the original `datasets/rlvr-facts/test.jsonl` separately. The expanded test includes these same facts.
+In the training example below, use `--data datasets/rlvr-expanded-v2/train.jsonl` and `--validation-data datasets/rlvr-expanded-v2/validation.jsonl`. A first pass with `--epochs 1 --validation-every-steps 0` validates at epoch end. At batch size 2 that is 1,200 rollout batches. Only batches with mixed rewards produce updates. Check per-task mixed rates in the rollout log before spending more compute. For comparisons with the December run, keep seed 42 and score both checkpoints on the original `datasets/rlvr-facts/test.jsonl` separately. The expanded test includes these same facts.
 
 ### Offline RLVR knowledge bank
 
-[other/rlvr_knowledge.tsv](other/rlvr_knowledge.tsv) contains 7,115 additional subject–answer records. Each produces one question. Alternative spellings count as accepted answers to that same question. The generator needs only the repository files and Python.
+[other/rlvr_knowledge.tsv](other/rlvr_knowledge.tsv) contains 7,347 additional subject–answer records. Each produces one question. Alternative spellings count as accepted answers to that same question. The generator needs only the repository files and Python.
 
 To reproduce the original combination of the bank and expanded training mix with strict scoring, run
 
 ```bash
 python other/generate_rlvr_dataset.py --expanded --knowledge --no-natural
-DATA=datasets/rlvr-expanded-knowledge
+DATA=datasets/rlvr-expanded-knowledge-v3
 ```
 
-Use `--data "$DATA/train.jsonl" --validation-data "$DATA/validation.jsonl"` with `main.py rlvr`. With batch size 2, one epoch takes 4,406 rollout batches. For a first run, `--validation-every-steps 0` avoids evaluating 910 questions every 50 batches. To estimate the share of questions that yield a learning signal, sample the validation file with `other/benchmark_rlvr.py --data "$DATA/validation.jsonl" --limit 100 --attempts 8` and your model and tokenizer options. If all samples for a question are wrong, that group provides no relative reward signal. Reserve the test file for final evaluation.
+Use `--data "$DATA/train.jsonl" --validation-data "$DATA/validation.jsonl"` with `main.py rlvr`. With batch size 2, one epoch takes 4,512 rollout batches. For a first run, `--validation-every-steps 0` avoids evaluating 920 questions every 50 batches. To estimate the share of questions that yield a learning signal, sample the validation file with `other/benchmark_rlvr.py --data "$DATA/validation.jsonl" --limit 100 --attempts 8` and your model and tokenizer options. If all samples for a question are wrong, that group provides no relative reward signal. Reserve the test file for final evaluation.
 
 | Generator flags with `--no-natural` | Directory under `datasets/` | Train | Validation | Test |
 |---|---|---:|---:|---:|
-| `--knowledge` | `rlvr-knowledge` | 6,413 | 351 | 351 |
-| `--facts-only --knowledge` | `rlvr-facts-knowledge` | 6,639 | 458 | 432 |
-| `--expanded --knowledge` | `rlvr-expanded-knowledge` | 8,812 | 910 | 807 |
+| `--knowledge` | `rlvr-knowledge-v3` | 6,625 | 361 | 361 |
+| `--facts-only --knowledge` | `rlvr-facts-knowledge-v3` | 6,851 | 468 | 442 |
+| `--expanded --knowledge` | `rlvr-expanded-knowledge-v3` | 9,024 | 920 | 817 |
 
 Keep the seed fixed across runs. With the default seed 42, all three modes assign the same bank records to the same splits. The bank uses approximately 90/5/5 by topic. The previous collections retain their original assignments. For a direct comparison with December, evaluate the original 81 facts separately. Avoid adding scores from overlapping collections. The manifest records a SHA-256 digest of the TSV. After changing the bank, generate into a new directory.
 
+#### Science and everyday knowledge
+
+The v3 knowledge bank adds 232 hand-written questions with local IDs such as `local:measurement:001`. These IDs identify rows in the TSV. The new questions have no external source links. Natural mode adds paired questions and accepts recorded aliases and sentence forms such as “A barometer measures air pressure.” Tool and occupation questions can have other reasonable answers that the verifier misses.
+
+| Tasks | Facts |
+|---|---:|
+| `life_science`, `earth_science`, `physical_science`, `space` | 96 |
+| `measurement`, `tools`, `kitchen` | 64 |
+| `occupations`, `young_animals`, `everyday` | 72 |
+
+Use repeated benchmark flags such as `--task physical_science --task earth_science` to select topics. At seed 42 each new topic has one validation and one test fact, so individual topic scores are too small for reliable comparisons. Existing bank facts keep their split assignments. Pairings can change when generating v3. Use the same evaluation file for both checkpoints.
+
 #### Sources and limitations
 
-The TSV is an offline snapshot. It was filtered automatically and spot-checked. The loader rejects repeated source IDs, repeated normalized subjects, and invalid answer keys. It leaves `source_id` and `relation` in the JSONL for inspection. Only the instruction and optional context enter the prompt.
+The original 7,115 records were filtered automatically and spot-checked. The loader rejects repeated source IDs, repeated normalized subjects, and invalid answer keys. It leaves `source_id` and `relation` in the JSONL for inspection. Only the instruction and optional context enter the prompt.
 
 | Task | Records | How to look up a record |
 |---|---:|---|
@@ -418,16 +430,22 @@ Use the following command for varied wording, sentence verification and more two
 
 ```bash
 python other/generate_rlvr_dataset.py
-DATA=datasets/rlvr-expanded-knowledge-natural
+DATA=datasets/rlvr-expanded-knowledge-natural-v3
 ```
 
-Conversational wording, sentence scoring and extra paired questions are enabled by default for all fixed collections. For example, `--facts-only` writes to `datasets/rlvr-facts-natural/`. Use `--facts-only --no-natural` to recreate the original benchmark. The explicit `--natural` flag remains supported. When moving the generator to another machine, include `rlvr.py`, `other/rlvr_natural.py`, both fact files and the generator. The files under `datasets/` are generated locally.
+Conversational wording, sentence scoring and extra paired questions are enabled by default for all fixed collections. For example, `--facts-only` writes to `datasets/rlvr-facts-natural/`. Use `--facts-only --no-natural` to recreate the original benchmark. The explicit `--natural` flag remains supported. When moving the generator to another machine, include `rlvr.py`, `chat_app/prompt.py`, `other/rlvr_dialogues.py`, `other/rlvr_natural.py`, both fact files and the generator. The files under `datasets/` are generated locally.
 
-With seed 42 the full mix contains 10,580 training questions, 1,041 validation questions and 930 test questions. There are 1,882 two-part training instructions. Questions are phrased using seeded templates after the original facts have been assigned to splits. Paired questions combine facts from the same split or ask for two details from a single passage. Only 56 training prompts still say “Reply only”, for case-sensitive chemical symbols.
+With seed 42 the full mix contains 13,831 training questions, 1,351 validation questions and 1,242 test questions. There are 1,921 two-part training instructions plus 500 chat follow-ups that ask for two details. Questions are phrased using seeded templates after the original facts have been assigned to splits. Paired questions combine facts from the same split or ask for two details from a single passage. Only 56 training prompts still say “Reply only”, for case-sensitive chemical symbols.
 
-- The `sentence` verifier accepts a bare answer, an allowed alias or a complete statement matching a subject-specific form. For Norway, “Oslo”, “Oslo is the capital of Norway.” and “The capital of Norway is Oslo.” can all score 1. “Oslo or Bergen” and “Oslo. Actually, Bergen.” score 0.
+- The `sentence` verifier accepts a bare answer, an allowed alias or a complete statement matching a subject-specific form. For Norway, “Oslo”, “Oslo is the capital of Norway.” and “The capital of Norway is Oslo.” can all score 1. “Oslo or Bergen” and “Oslo. Actually, Bergen.” score 0. The scorer also checks alternative phrasings of the same claim, including “William Shakespeare wrote the book Hamlet.” and “The author of Hamlet is William Shakespeare.” These checks work on previously generated natural files. A year-only key can verify the event and year but cannot confirm a specific month or day, so the scorer rejects those extra details.
 - The `pair` verifier requires both answers in the requested order. It accepts forms such as “Oslo and Paris”, “Oslo, Paris”, two recognized sentences or a numbered list. Missing, reversed or additional answers score 0. Existing semicolon exercises keep their explicit formatting requirement.
 - The verifier uses whole-response matching. It can reject valid paraphrases outside its templates. No model judges free-form explanations. The `forms`, `parts`, answers and source IDs stay outside the prompt.
+
+#### Multi-turn chat and reading comprehension
+
+The default dataset includes 3,000 training conversations, 300 validation conversations and 300 test conversations. Each example supplies two to four previous exchanges in the chat app's `### Context` format. The final instruction uses the same friendly introduction as the server. GRPO scores only the new response. Six equally sized groups cover preferences, corrections, previous assistant suggestions, missing details, personal relationships and two-part recall. Each history has a companion example with the same final question and a different correct answer. The generator keeps both versions in one split. Use `--task conversation` to benchmark these questions separately. Each rollout records its `scenario`.
+
+Reading questions pair an answerable scene with a second scene where the requested fact belongs to someone else. The question, word counts and target name frequency stay the same. In the race examples the order of the four results is shuffled. The versioned directories keep previous files intact. Choose a new `--output` path if a custom directory contains an older context version. The original factual benchmark remains available via `--facts-only --no-natural`.
 
 Use `--data "$DATA/train.jsonl" --validation-data "$DATA/validation.jsonl"` for training. A 64-token budget fits the canonical short answers plus the December stop marker. Allow 128 tokens when testing longer two-sentence responses. Compare checkpoints on identical files and generation settings. Scores from the older strict benchmark and the conversational benchmark measure different behavior.
 
@@ -437,10 +455,11 @@ Set `SFT_MODEL` and `TOKENIZER` to the checkpoint and matching tokenizer paths. 
 
 ```bash
 python other/benchmark_rlvr.py --model "$SFT_MODEL" --tokenizer "$TOKENIZER" \
-  --limit 20 --attempts 4 --max-new-tokens 48 --log validation-rollouts.jsonl
+  --data datasets/rlvr-expanded-knowledge-natural-v3/validation.jsonl \
+  --limit 20 --attempts 4 --max-new-tokens 64 --log validation-rollouts.jsonl
 ```
 
-Remove `--limit` to score the full validation file. Use `--task reading --task unanswerable` to focus on context use, or `--data datasets/rlvr/test.jsonl` for final testing. Logs require a new path and record responses and rewards after each question. Sampling uses the KV cache by default. Keep the sampling settings fixed across checkpoints.
+Remove `--limit` to score the full validation file. Use `--task reading --task unanswerable` to focus on context use, or `--data datasets/rlvr-expanded-knowledge-natural-v3/test.jsonl` for final testing. Logs require a new path and record responses and rewards after each question. Sampling uses the KV cache by default. Keep the sampling settings fixed across checkpoints.
 
 Pass@1 estimates single-sample accuracy across all draws. Pass@K measures the fraction of questions with at least one success in K attempts. Mixed groups contain both successes and failures and can provide a group-relative reward signal. Check per-task results because synthetic tasks dominate the overall average. Inspect the responses for truncation and format failures before interpreting a low score. This command evaluates a checkpoint without updating its weights.
 
@@ -469,6 +488,30 @@ The default `--policy-epochs 1` makes one update on fresh samples. The initial p
 Console steps, CSV steps and save and validation intervals count rollout batches, including skipped batches. CSV `optimizer_steps` and checkpoint `global_step` count actual updates. Each CSV row reports mean reward, pass@K, fraction of mixed groups, token entropy in nats and generation throughput. Loss and gradient norm come from the last policy update and are blank for skipped batches. Validation reports greedy exact accuracy over the held-out file. This differs from sampled pass@K. Both validation and saves run at epoch end even with interval zero.
 
 The optional rollout log records each training question, responses, rewards and advantages. Logs append. Saves atomically replace the latest output checkpoint within a run. Use a fresh output path for each run. A saved model can be used for inference or as a new RLVR base with a fresh optimizer. Exact mid-run resumption is unsupported.
+
+### Adaptive RLVR question selection
+
+Add `--adaptive-questions` to `main.py rlvr` to prioritize questions whose latest response group contained both correct and incorrect answers. The first epoch samples every training question unless you set a cap or supply history. These samples train the model immediately. There is no separate benchmark pass.
+
+```bash
+DATA=datasets/rlvr-expanded-knowledge-natural-v3
+RUN=$(mktemp -d "$PWD/artifacts-rlvr-adaptive-$(date +%F)-XXXXXX")
+python main.py rlvr \
+  --base-model "$SFT_MODEL" --tokenizer "$TOKENIZER" \
+  --data "$DATA/train.jsonl" --validation-data "$DATA/validation.jsonl" \
+  --output "$RUN/model.pt" --log-progress "$RUN/progress.csv" \
+  --log-rollouts "$RUN/rollouts.jsonl" \
+  --adaptive-questions --exploration-fraction 0.15 \
+  --epochs 3 --batch-size 2 --group-size 8 --max-new-tokens 64 \
+  --temperature 0.8 --lr 1e-6 --save-every-steps 100 --validation-every-steps 0
+```
+
+- Each later epoch selects the previously mixed groups, unseen prompts and a rotating 15% of the previously all-right or all-wrong pool, rounded up. Rechecks use the least recently seen questions first, with random ties. The latest group replaces the previous classification. A uniform group can return to the mixed pool. A single uniform sample is weak evidence of mastery or difficulty.
+- Set `--questions-per-epoch 2000` to cap each epoch at 2,000 distinct prompts. A capped run reserves exploration slots even when mixed prompts fill the budget. Unseen questions take priority over uniform rechecks. Several epochs may be needed to see the entire training set. Set `--exploration-fraction 1` for full coverage within the budget.
+- To start from an existing training rollout or benchmark, add `--question-history path/to/previous-rollouts.jsonl`. Use a log from a similar model and sampling setup. The selector matches the complete prompt, re-scores the latest matching responses with the current verifier, and ignores unrelated prompts. Only training prompts can be selected. Use a separate output log. Old tokens and gradients are never replayed.
+- `$RUN/model.pt.selection.csv` records available, selected and observed counts per epoch, along with batches and optimizer steps. Rollout logs include `previous_group` and `observed_group`. The usual progress percentages use the selected epoch size. Validation still scores the entire held-out file. Compare held-out accuracy and elapsed time because training reward depends on which prompts were selected.
+
+Without `--adaptive-questions`, the trainer retains the original full shuffled epochs. Question selection does not change GRPO normalization, the loss, or the optimizer.
 
 ## Inference and chat
 

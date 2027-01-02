@@ -90,6 +90,29 @@ class GRPOTests(unittest.TestCase):
         self.assertEqual(first["advantages"], [1, -1])
         self.assertEqual(first["responses"], ["a", "b"])
 
+    def test_adaptive_epochs_use_fresh_samples_and_dynamic_steps(self):
+        training = [dict(self.row, instruction="Q" * i) for i in range(1, 6)]
+        (self.root / "train").write_text("".join(json.dumps(row) + "\n" for row in training))
+        # One mixed group and four uniform groups, followed by two fresh groups.
+        tokens = [self.a, self.b] + [self.b] * 8 + [self.a, self.b] * 2
+        with patch("torch.multinomial", side_effect=[torch.tensor([[t]]) for t in tokens]):
+            main(self.argv + ["--adaptive-questions", "--epochs", "2",
+                              "--validation-every-steps", "0"])
+        with (self.root / "out.selection.csv").open() as source:
+            summary = list(csv.DictReader(source))
+        self.assertEqual([r["questions"] for r in summary], ["5", "2"])
+        self.assertEqual([r["optimizer_steps"] for r in summary], ["1", "2"])
+        self.assertEqual(summary[1]["selected_mixed"], "1")
+        self.assertEqual(summary[1]["selected_all_wrong"], "1")
+        with (self.root / "out.progress.csv").open() as source:
+            progress = list(csv.DictReader(source))
+        self.assertEqual([r["step"] for r in progress if r["validation_accuracy"]], ["5", "7"])
+        self.assertEqual([r["epoch_percent"] for r in progress[-2:]], ["50.00", "100.00"])
+        records = [json.loads(line) for line in (self.root / "log").read_text().splitlines()]
+        self.assertEqual(len(records), 7)
+        self.assertEqual(records[0]["previous_group"], "unseen")
+        self.assertEqual(records[0]["observed_group"], "mixed")
+
     def test_no_signal_does_not_update(self):
         with patch("torch.multinomial", return_value=torch.tensor([[self.b]])):
             main(self.argv)

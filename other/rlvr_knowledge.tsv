@@ -7114,3 +7114,235 @@ game	Q737308	Star Wars: The Old Republic (2011)	BioWare
 game	Q834872	Crash Team Racing (1999)	Naughty Dog
 game	Q868523	Command & Conquer (1995)	Westwood Studios
 game	Q870981	Super Smash Bros. (1999)	HAL Laboratory
+life_science	local:life_science:001	the basic structural unit of life	cell|a cell
+life_science	local:life_science:002	the molecule that carries hereditary information in human cells	DNA|deoxyribonucleic acid
+life_science	local:life_science:003	the green pigment plants use to capture sunlight	chlorophyll
+life_science	local:life_science:004	the process plants use to turn light energy into chemical energy	photosynthesis
+life_science	local:life_science:005	the organelle where photosynthesis takes place in plant cells	chloroplast|a chloroplast
+life_science	local:life_science:006	the organelle often called the powerhouse of the cell	mitochondrion|mitochondria|a mitochondrion
+life_science	local:life_science:007	the compartment that houses most of the DNA in a plant cell	nucleus|cell nucleus|a nucleus|a cell nucleus
+life_science	local:life_science:008	the rigid outer layer around a plant cell's membrane	cell wall|a cell wall
+life_science	local:life_science:009	the movement of water across a selectively permeable membrane down a water potential gradient	osmosis
+life_science	local:life_science:010	the transfer of pollen from an anther to a stigma	pollination
+life_science	local:life_science:011	the stage when a seed starts to grow	germination
+life_science	local:life_science:012	the loss of water vapor through a plant's leaves	transpiration
+life_science	local:life_science:013	the plant tissue that transports water from roots to leaves	xylem
+life_science	local:life_science:014	the plant tissue that distributes sugars made in the leaves	phloem
+life_science	local:life_science:015	the study of plants	botany
+life_science	local:life_science:016	the study of animals	zoology
+life_science	local:life_science:017	the study of fungi	mycology
+life_science	local:life_science:018	the study of insects	entomology
+life_science	local:life_science:019	the study of how organisms interact with their environment	ecology
+life_science	local:life_science:020	the process by which a caterpillar becomes a butterfly	metamorphosis
+life_science	local:life_science:021	an animal that eats both plants and animals	omnivore|an omnivore
+life_science	local:life_science:022	an animal that feeds exclusively on plants	herbivore|a herbivore
+life_science	local:life_science:023	an animal with a backbone	vertebrate|a vertebrate
+life_science	local:life_science:024	an animal without a backbone	invertebrate|an invertebrate
+earth_science	local:earth_science:001	molten rock beneath Earth's surface	magma
+earth_science	local:earth_science:002	molten rock flowing on Earth's surface	lava
+earth_science	local:earth_science:003	the outermost solid layer of Earth above the mantle	crust|Earth's crust
+earth_science	local:earth_science:004	the layer between Earth's crust and core	mantle
+earth_science	local:earth_science:005	the point on Earth's surface directly above the origin of an earthquake	epicenter|epicentre
+earth_science	local:earth_science:006	the study of earthquakes	seismology
+earth_science	local:earth_science:007	a huge slow-moving mass of ice on land	glacier|a glacier
+earth_science	local:earth_science:008	a floating mass of ice broken off from a glacier or ice shelf	iceberg|an iceberg
+earth_science	local:earth_science:009	a long narrow coastal inlet carved by a glacier	fjord|fiord|a fjord|a fiord
+earth_science	local:earth_science:010	a fertile spot in a desert with a water supply	oasis|an oasis
+earth_science	local:earth_science:011	a group of islands	archipelago|an archipelago
+earth_science	local:earth_science:012	a piece of land surrounded by water on three sides	peninsula|a peninsula
+earth_science	local:earth_science:013	a narrow strip of land connecting two larger land masses	isthmus|an isthmus
+earth_science	local:earth_science:014	a narrow natural waterway connecting two larger bodies of water	strait|a strait
+earth_science	local:earth_science:015	the imaginary line at zero degrees latitude	equator
+earth_science	local:earth_science:016	the line of longitude defined as zero degrees	prime meridian|Greenwich meridian
+earth_science	local:earth_science:017	the layer of the atmosphere where most weather occurs	troposphere
+earth_science	local:earth_science:018	the study of weather	meteorology
+earth_science	local:earth_science:019	a cloud at ground level that greatly reduces visibility	fog
+earth_science	local:earth_science:020	balls of ice that fall from thunderstorms	hail|hailstones
+earth_science	local:earth_science:021	the sound produced by lightning	thunder
+earth_science	local:earth_science:022	the calm center of a mature hurricane	eye|eye of the storm
+earth_science	local:earth_science:023	the amount of water vapor in the air	humidity
+earth_science	local:earth_science:024	water droplets that form on cool grass overnight	dew
+physical_science	local:physical_science:001	the change from a gas to a liquid	condensation
+physical_science	local:physical_science:002	the change from a solid directly to a gas	sublimation
+physical_science	local:physical_science:003	the change from a liquid to a solid	freezing|solidification
+physical_science	local:physical_science:004	the change from a solid to a liquid	melting|fusion
+physical_science	local:physical_science:005	the escape of molecules from the surface of a liquid into a gas	evaporation
+physical_science	local:physical_science:006	the force that opposes sliding between two surfaces	friction
+physical_science	local:physical_science:007	the force that pulls objects toward Earth's center	gravity|gravitational force
+physical_science	local:physical_science:008	the tendency of an object to resist changes in its velocity	inertia
+physical_science	local:physical_science:009	the energy an object has because of its motion	kinetic energy
+physical_science	local:physical_science:010	the energy stored in a stretched spring	elastic potential energy
+physical_science	local:physical_science:011	the rate of change of velocity	acceleration
+physical_science	local:physical_science:012	the mass per unit volume of a substance	density
+physical_science	local:physical_science:013	the perpendicular force per unit area on a surface	pressure
+physical_science	local:physical_science:014	the bending of light as it enters a different medium at an angle	refraction
+physical_science	local:physical_science:015	the bouncing of light off a mirror	reflection
+physical_science	local:physical_science:016	the distance between adjacent crests of a wave	wavelength
+physical_science	local:physical_science:017	the number of complete oscillations per second	frequency
+physical_science	local:physical_science:018	the transfer of heat by bulk movement of a fluid	convection
+physical_science	local:physical_science:019	the transfer of heat through a stationary metal rod	conduction
+physical_science	local:physical_science:020	the splitting of a heavy atomic nucleus into smaller nuclei	nuclear fission|fission
+physical_science	local:physical_science:021	the joining of light atomic nuclei to form a heavier nucleus	nuclear fusion|fusion
+physical_science	local:physical_science:022	the positively charged particle in an atomic nucleus	proton|a proton
+physical_science	local:physical_science:023	the electrically neutral particle in an ordinary helium nucleus	neutron|a neutron
+physical_science	local:physical_science:024	the negatively charged particle in an ordinary atom	electron|an electron
+space	local:space:001	the star at the center of our solar system	Sun|the Sun
+space	local:space:002	Earth's only permanent natural satellite	Moon|the Moon
+space	local:space:003	the galaxy that contains our solar system	Milky Way|Milky Way galaxy|the Milky Way
+space	local:space:004	the planet closest to the Sun	Mercury
+space	local:space:005	the hottest planet in our solar system	Venus
+space	local:space:006	the third planet from the Sun	Earth
+space	local:space:007	the planet nicknamed the Red Planet	Mars
+space	local:space:008	the largest planet in our solar system	Jupiter
+space	local:space:009	the sixth planet from the Sun	Saturn
+space	local:space:010	the seventh planet from the Sun	Uranus
+space	local:space:011	the outermost of the eight planets in our solar system	Neptune
+space	local:space:012	the dwarf planet visited by New Horizons in 2015	Pluto
+space	local:space:013	the dwarf planet in the main asteroid belt	Ceres
+space	local:space:014	the largest moon of Saturn	Titan
+space	local:space:015	the largest moon in our solar system	Ganymede
+space	local:space:016	the larger of the two moons of Mars	Phobos
+space	local:space:017	the smaller of the two moons of Mars	Deimos
+space	local:space:018	the region of rocky bodies between Mars and Jupiter	asteroid belt|main asteroid belt
+space	local:space:019	a streak of light from a space rock entering the atmosphere	meteor|shooting star|a meteor|a shooting star
+space	local:space:020	a piece of space rock that survives its fall to the ground	meteorite|a meteorite
+space	local:space:021	an event in which the Moon blocks the Sun as seen from Earth	solar eclipse|a solar eclipse
+space	local:space:022	an event in which the Moon passes through Earth's shadow	lunar eclipse|a lunar eclipse
+space	local:space:023	the phase when the entire visible face of the Moon is illuminated	full moon|a full moon
+space	local:space:024	the distance light travels in a vacuum in one year	light-year|light year|lightyear|a light-year|a light year|a lightyear
+measurement	local:measurement:001	air pressure	barometer|a barometer
+measurement	local:measurement:002	wind speed	anemometer|an anemometer
+measurement	local:measurement:003	relative humidity	hygrometer|psychrometer|a hygrometer|a psychrometer
+measurement	local:measurement:004	rainfall	rain gauge|rainfall gauge|a rain gauge|a rainfall gauge
+measurement	local:measurement:005	temperature	thermometer|a thermometer
+measurement	local:measurement:006	electric current	ammeter|an ammeter
+measurement	local:measurement:007	electrical potential difference	voltmeter|a voltmeter
+measurement	local:measurement:008	electrical resistance	ohmmeter|an ohmmeter
+measurement	local:measurement:009	frequency in an electronic circuit	frequency counter|frequency meter|a frequency counter|a frequency meter
+measurement	local:measurement:010	the speed of a car on its dashboard	speedometer|a speedometer
+measurement	local:measurement:011	the total distance a car has traveled on its dashboard	odometer|milometer|mileometer|an odometer|a milometer|a mileometer
+measurement	local:measurement:012	engine revolutions per minute on a dashboard	tachometer|rev counter|a tachometer|a rev counter
+measurement	local:measurement:013	altitude in an aircraft	altimeter|an altimeter
+measurement	local:measurement:014	the duration of a sprint by hand	stopwatch|a stopwatch
+measurement	local:measurement:015	angles on a school geometry worksheet	protractor|a protractor
+measurement	local:measurement:016	the density of a liquid using a floating glass stem	hydrometer|a hydrometer
+measurement	local:measurement:017	the time using falling sand in two glass bulbs	hourglass|sand timer|an hourglass|a sand timer
+measurement	local:measurement:018	the number of steps taken while walking	pedometer|a pedometer
+measurement	local:measurement:019	the distance between two points using a laser beam	laser rangefinder|laser distance meter|laser measure|a laser rangefinder|a laser distance meter|a laser measure
+measurement	local:measurement:020	the pressure of air in a car tire	tire pressure gauge|tyre pressure gauge|pressure gauge|tire gauge|tyre gauge|a tire pressure gauge|a tyre pressure gauge|a pressure gauge|a tire gauge|a tyre gauge
+tools	local:tools:001	tighten a screw with a cross-shaped Phillips head	Phillips screwdriver|Phillips head screwdriver|Phillips-head screwdriver|a Phillips screwdriver|a Phillips head screwdriver|a Phillips-head screwdriver
+tools	local:tools:002	drive a nail into wood by hand	hammer|claw hammer|a hammer|a claw hammer
+tools	local:tools:003	turn a nut with a movable jaw that adjusts to fit	adjustable wrench|adjustable spanner|crescent wrench|an adjustable wrench|an adjustable spanner|a crescent wrench
+tools	local:tools:004	grip and bend wire with long thin jaws	needle-nose pliers|needle nose pliers|long-nose pliers
+tools	local:tools:005	check whether a shelf is horizontal using a bubble	spirit level|bubble level|level|a spirit level|a bubble level|a level
+tools	local:tools:006	hold wood firmly on a workbench with two jaws	clamp|vise|vice|bench vise|bench vice|a clamp|a vise|a vice|a bench vise|a bench vice
+tools	local:tools:007	smooth wood by rubbing it with an abrasive sheet	sandpaper
+tools	local:tools:008	cut wood by hand with a toothed blade	hand saw|handsaw|saw|a hand saw|a handsaw|a saw
+tools	local:tools:009	make a round hole with a rotating bit	drill|power drill|electric drill|a drill|a power drill|an electric drill
+tools	local:tools:010	measure a room with a retractable marked strip	tape measure|measuring tape|a tape measure|a measuring tape
+tools	local:tools:011	cut paper with two pivoting blades	scissors|a pair of scissors
+tools	local:tools:012	fasten sheets of paper together with bent metal staples	stapler|a stapler
+tools	local:tools:013	rub out pencil marks on paper	eraser|rubber|an eraser|a rubber
+tools	local:tools:014	draw a circle around a fixed point in geometry class	compass|pair of compasses|drawing compass|a compass|a drawing compass
+tools	local:tools:015	make a pencil point sharp by shaving away wood	pencil sharpener|sharpener|a pencil sharpener|a sharpener
+tools	local:tools:016	make round holes in paper for a ring binder	hole punch|hole puncher|paper punch|a hole punch|a hole puncher|a paper punch
+tools	local:tools:017	protect a finger while pushing a sewing needle	thimble|a thimble
+tools	local:tools:018	undo stitches with a small forked blade	seam ripper|stitch ripper|unpicker|a seam ripper|a stitch ripper|an unpicker
+tools	local:tools:019	sweep dust off the floor by hand	broom|brush|a broom|a brush
+tools	local:tools:020	collect dirt swept up by a broom	dustpan|dust pan|a dustpan|a dust pan
+tools	local:tools:021	clean a wet floor with a long handle and absorbent head	mop|a mop
+tools	local:tools:022	clear a clogged drain with a rubber suction cup	plunger|a plunger
+tools	local:tools:023	move soil in a single wheel cart with two handles	wheelbarrow|a wheelbarrow
+tools	local:tools:024	trim a hedge by hand with two long blades	hedge shears|garden shears|shears
+kitchen	local:kitchen:001	drain water from cooked pasta through a bowl with holes	colander|strainer|a colander|a strainer
+kitchen	local:kitchen:002	beat eggs by hand with wire loops	whisk|balloon whisk|a whisk|a balloon whisk
+kitchen	local:kitchen:003	flatten pie dough with a smooth cylinder	rolling pin|a rolling pin
+kitchen	local:kitchen:004	shred cheese against a sheet of sharp holes	grater|cheese grater|box grater|a grater|a cheese grater|a box grater
+kitchen	local:kitchen:005	remove the skin of a potato in thin strips	peeler|potato peeler|vegetable peeler|a peeler|a potato peeler|a vegetable peeler
+kitchen	local:kitchen:006	serve soup with a deep long-handled spoon	ladle|soup ladle|a ladle|a soup ladle
+kitchen	local:kitchen:007	flip a pancake with a flat blade	spatula|turner|pancake turner|a spatula|a turner|a pancake turner
+kitchen	local:kitchen:008	grip hot food with two arms that squeeze together	tongs|kitchen tongs
+kitchen	local:kitchen:009	pull a cork out of a wine bottle using a spiral	corkscrew|wine opener|a corkscrew|a wine opener
+kitchen	local:kitchen:010	open a sealed metal food can by cutting around the lid	can opener|tin opener|a can opener|a tin opener
+kitchen	local:kitchen:011	pour liquid into a narrow bottle without spilling using a cone	funnel|a funnel
+kitchen	local:kitchen:012	crush garlic by squeezing it through small holes	garlic press|garlic crusher|a garlic press|a garlic crusher
+kitchen	local:kitchen:013	cut a pizza with a rolling blade	pizza cutter|pizza wheel|a pizza cutter|a pizza wheel
+kitchen	local:kitchen:014	crack hard nut shells with hinged handles	nutcracker|nut cracker|a nutcracker|a nut cracker
+kitchen	local:kitchen:015	grind spices by hand in a bowl with a heavy club	mortar and pestle|pestle and mortar|a mortar and pestle|a pestle and mortar
+kitchen	local:kitchen:016	weigh flour for baking	kitchen scale|kitchen scales|food scale|scale|scales|a kitchen scale|a food scale|a scale
+kitchen	local:kitchen:017	protect a hand when taking a hot tray out of the oven	oven mitt|oven glove|potholder|pot holder|an oven mitt|an oven glove|a potholder|a pot holder
+kitchen	local:kitchen:018	keep frozen food below the freezing point of water	freezer|a freezer
+kitchen	local:kitchen:019	brown slices of bread in vertical slots	toaster|pop-up toaster|a toaster|a pop-up toaster
+kitchen	local:kitchen:020	boil water in a vessel with a spout and a handle	kettle|tea kettle|electric kettle|teakettle|a kettle|a tea kettle|an electric kettle|a teakettle
+occupations	local:occupations:001	writes and publishes novels	novelist|author|writer|a novelist|an author|a writer
+occupations	local:occupations:002	draws maps professionally	cartographer|mapmaker|map maker|a cartographer|a mapmaker|a map maker
+occupations	local:occupations:003	designs buildings and draws their plans	architect|an architect
+occupations	local:occupations:004	installs and repairs household water pipes	plumber|a plumber
+occupations	local:occupations:005	installs electrical wiring in buildings	electrician|an electrician
+occupations	local:occupations:006	repairs shoes for a living	cobbler|shoe repairer|a cobbler|a shoe repairer
+occupations	local:occupations:007	makes or alters suits to fit customers	tailor|a tailor
+occupations	local:occupations:008	makes furniture and cabinets out of wood	cabinetmaker|cabinet maker|carpenter|woodworker|a cabinetmaker|a cabinet maker|a carpenter|a woodworker
+occupations	local:occupations:009	lays bricks to build walls	bricklayer|mason|a bricklayer|a mason
+occupations	local:occupations:010	repairs car engines	mechanic|auto mechanic|car mechanic|automotive mechanic|a mechanic|an auto mechanic|a car mechanic|an automotive mechanic
+occupations	local:occupations:011	flies an airplane	pilot|airplane pilot|aviator|a pilot|an airplane pilot|an aviator
+occupations	local:occupations:012	commands a merchant ship	captain|ship captain|ship's captain|master|a captain|a ship captain|a ship's captain|a master
+occupations	local:occupations:013	serves customers at a bank counter	bank teller|teller|bank clerk|a bank teller|a teller|a bank clerk
+occupations	local:occupations:014	operates a cash register in a shop	cashier|checkout operator|a cashier|a checkout operator
+occupations	local:occupations:015	helps readers find books in a public library	librarian|a librarian
+occupations	local:occupations:016	prepares and sells bread and pastries	baker|a baker
+occupations	local:occupations:017	arranges and sells cut flowers	florist|a florist
+occupations	local:occupations:018	cuts hair and shaves beards	barber|a barber
+occupations	local:occupations:019	treats sick animals professionally	veterinarian|vet|veterinary surgeon|a veterinarian|a vet|a veterinary surgeon
+occupations	local:occupations:020	looks after bees for honey	beekeeper|apiarist|bee keeper|a beekeeper|an apiarist|a bee keeper
+occupations	local:occupations:021	takes photographs professionally	photographer|a photographer
+occupations	local:occupations:022	directs an orchestra during a performance	conductor|orchestra conductor|a conductor|an orchestra conductor
+occupations	local:occupations:023	writes music for an orchestra	composer|a composer
+occupations	local:occupations:024	translates spoken language in real time	interpreter|simultaneous interpreter|an interpreter|a simultaneous interpreter
+young_animals	local:young_animals:001	a cat	kitten|a kitten
+young_animals	local:young_animals:002	a dog	puppy|pup|a puppy|a pup
+young_animals	local:young_animals:003	a sheep	lamb|a lamb
+young_animals	local:young_animals:004	a goat	kid|a kid
+young_animals	local:young_animals:005	a pig	piglet|a piglet
+young_animals	local:young_animals:006	a horse	foal|a foal
+young_animals	local:young_animals:007	a cow	calf|a calf
+young_animals	local:young_animals:008	a white-tailed deer	fawn|a fawn
+young_animals	local:young_animals:009	a lion	cub|lion cub|a cub|a lion cub
+young_animals	local:young_animals:010	a bear	cub|bear cub|a cub|a bear cub
+young_animals	local:young_animals:011	a wolf	pup|cub|wolf pup|a pup|a cub|a wolf pup
+young_animals	local:young_animals:012	a fox	kit|cub|pup|fox cub|a kit|a cub|a pup|a fox cub
+young_animals	local:young_animals:013	a kangaroo	joey|a joey
+young_animals	local:young_animals:014	a rabbit	kit|kitten|bunny|a kit|a kitten|a bunny
+young_animals	local:young_animals:015	a duck	duckling|a duckling
+young_animals	local:young_animals:016	a goose	gosling|a gosling
+young_animals	local:young_animals:017	a mute swan	cygnet|a cygnet
+young_animals	local:young_animals:018	a chicken	chick|a chick
+young_animals	local:young_animals:019	an owl	owlet|chick|an owlet|a chick
+young_animals	local:young_animals:020	an eagle	eaglet|chick|an eaglet|a chick
+young_animals	local:young_animals:021	a seal	pup|seal pup|a pup|a seal pup
+young_animals	local:young_animals:022	a whale	calf|a calf
+young_animals	local:young_animals:023	an elephant	calf|a calf
+young_animals	local:young_animals:024	a dolphin	calf|a calf
+everyday	local:everyday:001	a written record of a purchase given to a shopper	receipt|sales receipt|a receipt|a sales receipt
+everyday	local:everyday:002	a list of goods and the amount a customer is asked to pay	invoice|bill|an invoice|a bill
+everyday	local:everyday:003	money returned to a customer who pays more than the price	change
+everyday	local:everyday:004	a reduction in the selling price of an item	discount|markdown|a discount|a markdown
+everyday	local:everyday:005	money paid regularly to live in someone else's property	rent
+everyday	local:everyday:006	money a bank charges for borrowing expressed as a percentage per year	annual interest rate|interest rate|an annual interest rate|an interest rate
+everyday	local:everyday:007	a plan for how to spend and save income	budget|a budget
+everyday	local:everyday:008	a document that lists the dishes available at a restaurant	menu|a menu
+everyday	local:everyday:009	a list showing when trains arrive and depart	timetable|schedule|train schedule|a timetable|a schedule|a train schedule
+everyday	local:everyday:010	a document issued by a country to identify its citizens for international travel	passport|a passport
+everyday	local:everyday:011	the pass scanned at the gate before getting on a flight	boarding pass|boarding card|a boarding pass|a boarding card
+everyday	local:everyday:012	a guide that explains the symbols on a map	map key|legend|key|map legend|a map key|a legend|a key|a map legend
+everyday	local:everyday:013	the alphabetical list of topics and page numbers at the back of a book	index|an index
+everyday	local:everyday:014	the list of chapters at the front of a book	table of contents|contents|contents page|a table of contents|a contents|a contents page
+everyday	local:everyday:015	a book that lists words and their meanings	dictionary|a dictionary
+everyday	local:everyday:016	a reference book that groups words with similar meanings	thesaurus|a thesaurus
+everyday	local:everyday:017	a word that means the opposite of another word	antonym|an antonym
+everyday	local:everyday:018	a word with the same or nearly the same meaning as another word	synonym|a synonym
+everyday	local:everyday:019	the day immediately before today	yesterday
+everyday	local:everyday:020	the day immediately after today	tomorrow
+everyday	local:everyday:021	a period of fourteen days	fortnight|two weeks|a fortnight
+everyday	local:everyday:022	a period of ten years	decade|a decade
+everyday	local:everyday:023	a period of one hundred years	century|a century
+everyday	local:everyday:024	a period of one thousand years	millennium|a millennium

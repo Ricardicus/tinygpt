@@ -16,24 +16,8 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from bpe import BPE
+from chat_app.prompt import format_prompt
 from tinygpt import MOE_DEFAULTS, TinyGPT, generate_token_ids
-
-
-def format_prompt(messages):
-    history = messages[:-1]
-    question = messages[-1][1]
-    context = ""
-    if history:
-        conversation = '\n\n'.join(
-            f'Question: {past_question}\nAnswer: {answer}'
-            for (_, past_question), (_, answer) in zip(history[::2], history[1::2])
-        )
-        context = f'### Context\n{conversation}\n\n'
-    return (
-        f"{context}### Instruction\n"
-        "You are a friendly, helpful assistant. Answer each part of the user's question clearly.\n\n"
-        f"{question}\n\n### Response\n"
-    )
 
 
 def prompt_window(messages, tokenizer, limit):
